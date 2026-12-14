@@ -158,6 +158,32 @@ class ParentReplacerTest extends TestCase
     }
 
     #[Test]
+    public function it_handles_circular_dependencies_in_replace_parent_in_tree(): void
+    {
+        $packageA = new Package();
+        $packageA->name = 'vendor/a';
+        $packageB = new Package();
+        $packageB->name = 'vendor/b';
+        $packageA->registerDependency($packageB);
+        $packageB->registerDependency($packageA);
+
+        $parentReplacer = $this->getMockBuilder(ParentReplacer::class)
+            ->setConstructorArgs([$this->config, new Replacer($this->config, new BuiltInSymbols())])
+            ->onlyMethods(['replaceParentPackage'])
+            ->getMock();
+        $pairs = [];
+        $parentReplacer->expects($this->exactly(2))
+            ->method('replaceParentPackage')
+            ->willReturnCallback(static function (Package $dependency, Package $parent) use (&$pairs): void {
+                $pairs[] = $parent->getName() . ' -> ' . $dependency->getName();
+            });
+
+        $parentReplacer->replaceParentInTree([$packageA, $packageB]);
+
+        $this->assertEqualsCanonicalizing(['vendor/a -> vendor/b', 'vendor/b -> vendor/a'], $pairs);
+    }
+
+    #[Test]
     public function it_handles_parent_classes_in_nonexistent_directory(): void
     {
         $this->expectNotToPerformAssertions();
