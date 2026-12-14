@@ -112,6 +112,8 @@ tests/Integration/MyFeature/
 ```
 
 - Namespace: `CoenJacobs\Mozart\Tests\Integration\...`
+- Use `override_autoload` with a maintained dependency to reproduce a specific autoload configuration. For example, `MoverFileOnce` matches the same file by name and through its directory without disabling Composer's security checks.
+- Check duplicate file discovery directly in `Classmap::getFiles()` (see `Unit/Config/ClassmapTest`). `Mover` skips source paths it has already copied, and Flysystem 3 can overwrite an existing destination. A successful run alone cannot prove that the classmap returned each file once.
 
 ### Shared test utilities
 
@@ -148,7 +150,7 @@ Several GitHub issues have dedicated regression tests to prevent recurrence:
 |---|---|---|
 | #75 | `NamespaceReplacerTest` | `use ... as` alias handling |
 | #81 | `GlobalScopeReplacerTest` | Class declaration replacement |
-| #89 | `Integration/MoverFileOnce` | Duplicate "file already exists" errors |
+| #89 | `Unit/Config/ClassmapTest` + `Integration/MoverFileOnce` | Duplicate file discovery when a classmap lists both a directory and a file inside it |
 | #93 | `GlobalScopeReplacerTest` | Namespace-aware class replacement |
 | #159 | `Integration/Psr4ArrayAutoload` | PSR-4 arrays with non-existent directories |
 | #177 | `Unit/Replace/Issues/Issue177Test` + `Integration/PhpDiPackage` | Nullable type hint double-prefixing |
