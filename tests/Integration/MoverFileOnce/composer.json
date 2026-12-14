@@ -1,16 +1,22 @@
 {
   "require": {
-    "iio/libmergepdf": "^4.0"
+    "psr/container": "^2.0"
   },
   "extra": {
     "mozart": {
-      "dep_namespace": "MyLibMerge\\Vendor",
+      "dep_namespace": "MozartFixture\\Vendor",
       "dep_directory": "/lib/packages/",
       "classmap_directory": "/lib/classes/",
-      "classmap_prefix": "MyLibMerge_",
+      "classmap_prefix": "MozartFixture_",
       "excluded_packages": [
       ],
       "override_autoload": {
+        "psr/container": {
+          "classmap": [
+            "src",
+            "ContainerInterface.php"
+          ]
+        }
       },
       "delete_vendor_directories": true
     }
