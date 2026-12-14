@@ -154,3 +154,4 @@ Several GitHub issues have dedicated regression tests to prevent recurrence:
 | #177 | `Unit/Replace/Issues/Issue177Test` + `Integration/PhpDiPackage` | Nullable type hint double-prefixing |
 | #209 | `FilesHandlerTest` | Restrictive file permissions (0700/0600) from Flysystem's default private visibility |
 | #355 | `Unit/Composer/InstalledPackageDependencyGraphTest` + `Integration/SharedDependencyPreservation` | Shared processed dependencies being deleted from `vendor/` even though non-processed installed packages still require them |
+| #397 | `Unit/PackageFinderTest` + `Unit/MoverTest` + `Unit/Replace/ParentReplacerTest` + `Integration/CircularDependency` | Infinite recursion when installed packages depend on each other (dependency loading and every recursive tree walker) |
