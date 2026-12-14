@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CoenJacobs\Mozart\Tests\Unit;
 
 use CoenJacobs\Mozart\Config\Mozart;
+use CoenJacobs\Mozart\Config\Package;
 use CoenJacobs\Mozart\Mover;
 use CoenJacobs\Mozart\PackageFactory;
 use CoenJacobs\Mozart\PackageFinder;
@@ -73,6 +74,33 @@ class MoverTest extends TestCase
                                       . $this->config->getDepDirectory()));
         $this->assertTrue(file_exists($this->testsWorkingDir . DIRECTORY_SEPARATOR
                                       . $this->config->getClassmapDirectory()));
+    }
+
+    #[Test]
+    public function it_handles_circular_dependencies_when_deleting_target_dirs(): void
+    {
+        $mover = new Mover($this->config);
+
+        $packageA = new Package();
+        $packageA->name = 'vendor/a';
+        $packageA->setAutoload((object) ['classmap' => ['src/']]);
+        $packageB = new Package();
+        $packageB->name = 'vendor/b';
+        $packageB->setAutoload((object) ['classmap' => ['src/']]);
+        $packageA->registerDependency($packageB);
+        $packageB->registerDependency($packageA);
+
+        $output = $this->config->getWorkingDir() . $this->config->getClassmapDirectory();
+        foreach (['vendor/a', 'vendor/b', 'vendor/unrelated'] as $directory) {
+            mkdir($output . $directory, 0777, true);
+            file_put_contents($output . $directory . '/stale.php', '<?php');
+        }
+
+        $mover->deleteTargetDirs([$packageA]);
+
+        $this->assertDirectoryDoesNotExist($output . 'vendor/a');
+        $this->assertDirectoryDoesNotExist($output . 'vendor/b');
+        $this->assertFileExists($output . 'vendor/unrelated/stale.php');
     }
 
     /**
