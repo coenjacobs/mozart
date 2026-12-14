@@ -160,3 +160,4 @@ Several GitHub issues have dedicated regression tests to prevent recurrence:
 | #325 | `Unit/Replace/ParentReplacerTest` | Parent files-autoloader entries with namespaced constants/functions not propagated |
 | #326 | `Integration/FilesAutoloaderBasenameCollision` | Files autoloader flattening same-basename global files into one target |
 | #347 | `Unit/Replace/GlobalScope/NameVisitorTest` + `NameReplacerTest` | Combined class/constant/function map routing and suffix-based existence checks |
+| #397 | `Unit/PackageFinderTest` + `Unit/MoverTest` + `Unit/Replace/ParentReplacerTest` + `Integration/CircularDependency` | Infinite recursion when installed packages depend on each other (dependency loading and every recursive tree walker) |
