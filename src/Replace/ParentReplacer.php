@@ -154,18 +154,38 @@ class ParentReplacer
      */
     public function replaceParentInTree(array $packages): void
     {
+        $visited = [];
+        $this->replaceParentInTreeOnce($packages, $visited);
+    }
+
+    /**
+     * @param Package[] $packages
+     * @param array<string,bool> $visited
+     */
+    private function replaceParentInTreeOnce(array $packages, array &$visited): void
+    {
         foreach ($packages as $package) {
+            $name = $package->getName();
+
+            if (isset($visited[$name])) {
+                continue;
+            }
+
+            $visited[$name] = true;
+
             if ($this->config->isExcludedPackage($package)) {
                 continue;
             }
 
-            $dependencies = $this->getAllDependenciesOfPackage($package);
+            // Seed with the package itself so a cycle doesn't list it as its own dependency.
+            $seen = [$name => true];
+            $dependencies = $this->getAllDependenciesOfPackage($package, [], $seen);
 
             foreach ($dependencies as $dependency) {
                 $this->replaceParentPackage($dependency, $package);
             }
 
-            $this->replaceParentInTree($package->getDependencies());
+            $this->replaceParentInTreeOnce($package->getDependencies(), $visited);
         }
     }
 }

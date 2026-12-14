@@ -104,10 +104,12 @@ while (!empty($queue)) {
 Key behaviors:
 
 - **Diamond dependencies** are handled by the `$visited` map: if A depends on B and C, and both depend on D, D is only processed once.
-- **Circular dependencies** are broken by the same visited check.
+- **Circular dependencies** remain in the graph. The visited check ensures that each package appears once in the flattened list.
 - **Non-package requirements** (like `php` or `ext-json`) are filtered out by checking for `/` in the slug.
 
-Dependencies are loaded recursively: `Package::loadDependencies()` calls back into `PackageFinder::getPackageBySlug()` for each requirement.
+`Package::loadDependencies()` resolves requirements recursively through `PackageFinder::getPackageBySlug()` before `findPackages()` runs. It marks each package as loading first. When a cycle leads back to that package, `PackageFactory` returns the cached instance and the loading guard stops recursion while preserving the dependency (issue #397).
+
+Each recursive traversal of `getDependencies()` needs its own visited set. `Mover` and `Replacer` visit each package once. `ParentReplacer` also tracks dependencies separately for each parent, starting with the parent itself already marked as seen. This lets two packages update references to each other without treating either as its own dependency.
 
 ## Mover
 
