@@ -130,6 +130,43 @@ class PackageFinderTest extends TestCase
     }
 
     #[Test]
+    public function it_loads_installed_packages_that_depend_on_each_other(): void
+    {
+        // vendor/a requires vendor/b and vendor/b requires vendor/a. Loading
+        // the dependency tree used to recurse until the stack was exhausted.
+        $vendorDir = $this->testDir . DIRECTORY_SEPARATOR . 'vendor';
+        $packageADir = $vendorDir . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'a';
+        $packageBDir = $vendorDir . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'b';
+        mkdir($packageADir, 0777, true);
+        mkdir($packageBDir, 0777, true);
+
+        file_put_contents($packageADir . DIRECTORY_SEPARATOR . 'composer.json', json_encode([
+            'name' => 'vendor/a',
+            'require' => ['vendor/b' => '*'],
+        ]));
+        file_put_contents($packageBDir . DIRECTORY_SEPARATOR . 'composer.json', json_encode([
+            'name' => 'vendor/b',
+            'require' => ['vendor/a' => '*'],
+        ]));
+
+        $finder = new PackageFinder();
+        $finder->setConfig($this->config);
+
+        $packageA = $finder->getPackageBySlug('vendor/a');
+        $this->assertNotNull($packageA);
+        $this->assertCount(1, $packageA->getDependencies());
+        $packageB = $packageA->getDependencies()[0];
+        $this->assertSame('vendor/b', $packageB->getName());
+        $this->assertSame([$packageA], $packageB->getDependencies());
+
+        $this->assertSame($packageA, $finder->getPackageBySlug('vendor/a'));
+        $this->assertSame($packageB, $finder->getPackageBySlug('vendor/b'));
+        $this->assertSame([$packageB], $packageA->getDependencies());
+        $this->assertSame([$packageA], $packageB->getDependencies());
+        $this->assertSame([$packageA, $packageB], $finder->findPackages([$packageA]));
+    }
+
+    #[Test]
     public function it_has_factory_property(): void
     {
         $finder = new PackageFinder();
