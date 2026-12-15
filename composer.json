@@ -14,7 +14,7 @@
     "require": {
         "php": "^8.2",
         "composer/class-map-generator": "^1.7",
-        "league/flysystem": "^3.0",
+        "league/flysystem": "^3.35.3",
         "league/flysystem-local": "^3.0",
         "netresearch/jsonmapper": "^4.4 || ^5.0",
         "nikic/php-parser": "^5.0",
