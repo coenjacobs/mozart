@@ -29,6 +29,8 @@ class Package
 
     private bool $dependenciesLoaded = false;
 
+    private bool $dependenciesLoading = false;
+
     public function setAutoload(stdClass $data): void
     {
         $autoload = new Autoload();
@@ -98,26 +100,37 @@ class Package
      * listed as a dependency is then loaded and registered as being a
      * dependency of this package. Also flags this package for having its
      * dependencies already loaded, so it doesn't duplicate dependencies.
+     *
+     * The loading flag is set before dependencies are resolved so that a
+     * dependency cycle (A requires B, B requires A) short-circuits instead
+     * of recursing indefinitely. The factory caches packages by path, so a
+     * re-entrant lookup returns this same instance.
      */
     public function loadDependencies(PackageFinder $finder): void
     {
-        if ($this->dependenciesLoaded) {
+        if ($this->dependenciesLoaded || $this->dependenciesLoading) {
             return;
         }
 
-        if ($this->isValidMozartConfig() && !empty($this->getExtra())) {
-            $mozart = $this->getExtra()->getMozart();
+        $this->dependenciesLoading = true;
 
-            if (empty($mozart)) {
-                throw new ConfigurationException("Couldn't load dependencies because config not set.");
+        try {
+            if ($this->isValidMozartConfig() && !empty($this->getExtra())) {
+                $mozart = $this->getExtra()->getMozart();
+
+                if (empty($mozart)) {
+                    throw new ConfigurationException("Couldn't load dependencies because config not set.");
+                }
+                $finder->setConfig($mozart);
             }
-            $finder->setConfig($mozart);
+
+            $dependencies = $finder->getPackagesBySlugs($this->getRequire());
+
+            $this->registerDependencies($dependencies);
+            $this->dependenciesLoaded = true;
+        } finally {
+            $this->dependenciesLoading = false;
         }
-
-        $dependencies = $finder->getPackagesBySlugs($this->getRequire());
-
-        $this->registerDependencies($dependencies);
-        $this->dependenciesLoaded = true;
     }
 
     public function registerDependency(Package $package): void

@@ -1,0 +1,23 @@
+{
+    "require": {
+        "web-token/jwt-library": "4.3.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Mozart\\TestProject\\": "src/"
+        }
+    },
+    "extra": {
+        "mozart": {
+            "dep_namespace": "Mozart\\TestProject\\Dependencies",
+            "dep_directory": "/src/dependencies",
+            "classmap_directory": "/classes/",
+            "classmap_prefix": "MozartDependency_",
+            "packages": [
+                "web-token/jwt-library"
+            ],
+            "override_autoload": {},
+            "delete_vendor_directories": true
+        }
+    }
+}
