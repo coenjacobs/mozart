@@ -43,17 +43,29 @@ class Mover
         $this->files->createDirectory($this->config->getDepDirectory());
         $this->files->createDirectory($this->config->getClassmapDirectory());
 
+        $visited = [];
+
         foreach ($packages as $package) {
-            $this->deleteDepTargetDirs($package);
+            $this->deleteDepTargetDirs($package, $visited);
         }
     }
 
     /**
      * Delete the directories about to be used for packages earmarked for Mozart
      * namespacing.
+     *
+     * @param array<int,bool> $visited
      */
-    private function deleteDepTargetDirs(Package $package): void
+    private function deleteDepTargetDirs(Package $package, array &$visited): void
     {
+        $packageId = spl_object_id($package);
+
+        if (isset($visited[$packageId])) {
+            return;
+        }
+
+        $visited[$packageId] = true;
+
         foreach ($package->getAutoloaders() as $autoloader) {
             $autoloaderType = get_class($autoloader);
             $outputDir = '';
@@ -87,9 +99,8 @@ class Mover
             $this->files->deleteDirectory($outputDir);
         }
 
-
         foreach ($package->getDependencies() as $subPackage) {
-            $this->deleteDepTargetDirs($subPackage);
+            $this->deleteDepTargetDirs($subPackage, $visited);
         }
     }
 
