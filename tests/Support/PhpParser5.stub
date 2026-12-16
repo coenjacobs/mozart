@@ -1,0 +1,10 @@
+<?php
+
+namespace PhpParser\Parser;
+
+// The 1.1 development dependencies install PHP-Parser 4. Supply the v5 grammar
+// to PHPStan so it can check both uses of the shared indentation trait.
+class Php8 extends \PhpParser\ParserAbstract
+{
+    protected function initReduceCallbacks(): void {}
+}

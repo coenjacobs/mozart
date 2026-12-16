@@ -2,11 +2,14 @@
 
 namespace CoenJacobs\Mozart\Replace\Support;
 
+use PhpParser\Lexer\Emulative;
 use PhpParser\Node;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\ParentConnectingVisitor;
 use PhpParser\NodeVisitorAbstract;
-use PhpParser\ParserFactory;
+use PhpParser\Parser\Php7;
+use PhpParser\Parser\Php8;
+use PhpParser\PhpVersion;
 use PhpParser\PrettyPrinter\Standard as PrettyPrinter;
 
 /**
@@ -29,7 +32,7 @@ class AstUtils
         $this->lastError = null;
 
         if ($this->parser === null) {
-            $this->parser = (new ParserFactory())->createForNewestSupportedVersion();
+            $this->parser = $this->createParser();
         }
 
         try {
@@ -38,6 +41,23 @@ class AstUtils
             $this->lastError = $e->getMessage();
             return null;
         }
+    }
+
+    private function createParser(): \PhpParser\Parser
+    {
+        if (class_exists(Php8::class)) {
+            return new class (new Emulative()) extends Php8 {
+                use HeredocIndentationTrait;
+            };
+        }
+
+        // Match the attributes enabled by PHP-Parser 4's ParserFactory.
+        $lexer = new Emulative(['usedAttributes' => [
+            'comments', 'startLine', 'endLine', 'startTokenPos', 'endTokenPos', 'startFilePos', 'endFilePos',
+        ]]);
+        return new class ($lexer) extends Php7 {
+            use HeredocIndentationTrait;
+        };
     }
 
     /**
@@ -103,10 +123,15 @@ class AstUtils
      *
      * @param array<Node> $ast The AST to print
      * @return string The PHP code
+     *
+     * @SuppressWarnings(PHPMD.StaticAccess)
      */
     public function printCode(array $ast): string
     {
-        $printer = new PrettyPrinter();
+        // Keep closing labels in column one for bundles running on PHP < 7.3.
+        $printer = class_exists(PhpVersion::class)
+            ? new PrettyPrinter(['phpVersion' => PhpVersion::fromComponents(7, 2)])
+            : new LegacyPrettyPrinter();
         return $printer->prettyPrintFile($ast);
     }
 }

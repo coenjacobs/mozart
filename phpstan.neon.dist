@@ -3,3 +3,5 @@ parameters:
     reportUnmatchedIgnoredErrors: false
     paths:
       - ./src
+    scanFiles:
+        - tests/Support/PhpParser5.stub
