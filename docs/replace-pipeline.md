@@ -93,6 +93,10 @@ Utility class shared by all replacers. Provides:
 - `createSimpleTraverser(...$visitors): NodeTraverser` — Creates traverser without `ParentConnectingVisitor`. Use this for visitors that don't need parent access, to avoid stack overflow on deeply nested code.
 - `getLastError(): ?string` — Returns the last parse error message.
 
+PHP 7.3+ strips the closing label's indentation from each heredoc or nowdoc line. Earlier versions require the label in column one. PHP-Parser 4 already prints labels there. With PHP-Parser 5, `printCode()` selects PHP 7.2 formatting while still accepting modern syntax.
+
+Both parser versions miss indentation after lone carriage returns. `HeredocIndentationTrait` handles those line breaks before escape processing. On PHP-Parser 4, `LegacyPrettyPrinter` uses the printer's quoted-string fallback when a trailing CR would merge with the closing newline or decoded text could be mistaken for a closing label.
+
 ### NameNodeContextTrait
 
 Detects whether a `Name` node is part of a namespace or use statement. These statements are handled separately from general class references, so visitors need to skip them during normal name processing.
