@@ -2,11 +2,12 @@
 
 namespace CoenJacobs\Mozart\Replace\Support;
 
+use PhpParser\Lexer\Emulative;
 use PhpParser\Node;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\ParentConnectingVisitor;
 use PhpParser\NodeVisitorAbstract;
-use PhpParser\ParserFactory;
+use PhpParser\PhpVersion;
 use PhpParser\PrettyPrinter\Standard as PrettyPrinter;
 
 /**
@@ -29,7 +30,7 @@ class AstUtils
         $this->lastError = null;
 
         if ($this->parser === null) {
-            $this->parser = (new ParserFactory())->createForNewestSupportedVersion();
+            $this->parser = new HeredocParser(new Emulative());
         }
 
         try {
@@ -103,10 +104,13 @@ class AstUtils
      *
      * @param array<Node> $ast The AST to print
      * @return string The PHP code
+     *
+     * @SuppressWarnings(PHPMD.StaticAccess)
      */
     public function printCode(array $ast): string
     {
-        $printer = new PrettyPrinter();
+        // Keep closing labels in column one for bundles running on PHP < 7.3.
+        $printer = new PrettyPrinter(['phpVersion' => PhpVersion::fromComponents(7, 2)]);
         return $printer->prettyPrintFile($ast);
     }
 }
