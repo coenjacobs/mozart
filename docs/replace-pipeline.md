@@ -107,6 +107,8 @@ Utility class shared by all replacers. Provides:
 
 For heredocs and nowdocs, compare the PHP string values before and after replacement. PHP 7.3+ strips the closing label's indentation from each body line, so moving both together can preserve the value. Earlier PHP versions require the label in column one. `printCode()` uses PHP-Parser's PHP 7.2 formatting options to keep that syntax without restricting which PHP versions Mozart can parse.
 
+`HeredocParser` also handles lone carriage returns as line breaks when stripping indentation. PHP-Parser 5.7 only checks indentation after LF or CRLF. This correction runs before PHP escape processing so a written `\r` escape doesn't start a new source line.
+
 ### NameNodeContextTrait
 
 Detects whether a `Name` node is part of a namespace or use statement. These statements are handled separately from general class references, so visitors need to skip them during normal name processing.

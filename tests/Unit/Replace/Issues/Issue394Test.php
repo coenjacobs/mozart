@@ -52,5 +52,11 @@ PHP;
         yield 'literal nowdoc with a lone carriage return' => [
             "<<<'EOF'\n\$limit\rnext\nEOF",
         ];
+        yield 'indented heredoc with literal and escaped carriage returns' => [
+            "<<<EOF\n  \$limit\r    next\\r  value\n  EOF",
+        ];
+        yield 'carriage return before an indented blank line' => [
+            "<<<EOF\n  first\r  \n  EOF",
+        ];
     }
 }
