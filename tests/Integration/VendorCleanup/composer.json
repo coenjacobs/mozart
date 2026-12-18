@@ -1,0 +1,13 @@
+{
+    "name": "example/project",
+    "require": {
+        "example/shared": "*",
+        "example/library": "*"
+    },
+    "extra": {
+        "mozart": {
+            "generate_autoloader": false,
+            "delete_vendor_directories": true
+        }
+    }
+}
