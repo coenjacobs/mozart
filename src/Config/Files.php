@@ -32,6 +32,14 @@ class Files extends AbstractAutoloader
     }
 
     /**
+     * @return string[] All declared paths, including files covered by PSR autoloaders.
+     */
+    public function getDeclaredFiles(): array
+    {
+        return $this->files;
+    }
+
+    /**
      * @throws ConfigurationException
      */
     public function getSearchNamespace(): string
