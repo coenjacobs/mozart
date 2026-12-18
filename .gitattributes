@@ -3,9 +3,9 @@
 
 # Export ignore (keeps Composer installs lean)
 /.agents/             export-ignore
-/.claude/             export-ignore
+/.claude              export-ignore
 /.github/             export-ignore
-/.opencode/           export-ignore
+/.opencode            export-ignore
 /docker/              export-ignore
 /tools/               export-ignore
 /docs/                export-ignore
