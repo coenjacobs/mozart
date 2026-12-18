@@ -136,6 +136,8 @@ The `Mover` class handles all file operations: preparing target directories, cop
 
 ### Vendor cleanup
 
+When vendor cleanup is enabled, `Mover` checks each `autoload.files` entry against the real paths copied by all autoloaders. A missing copy stops the command before any vendor directory is deleted. This allows PSR and classmap overlaps while catching partial skips (issue #413).
+
 `deletePackageVendorDirectories()` removes processed package directories from `vendor/`, except for processed packages that are still required by installed non-processed packages. Mozart determines that preserve-set from `vendor/composer/installed.json`, so dev-only packages can keep shared dependencies available during development while `--no-dev` installs still delete them when nothing else depends on them. If a package directory is deleted and this leaves the vendor subdirectory empty (e.g., `vendor/psr/` after removing `vendor/psr/container/`), the parent directory is also removed. Symlinked directories are skipped.
 
 ## Exceptions
