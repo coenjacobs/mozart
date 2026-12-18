@@ -9,6 +9,7 @@ use CoenJacobs\Mozart\Config\Mozart;
 use CoenJacobs\Mozart\Config\Package;
 use CoenJacobs\Mozart\Config\Psr0;
 use CoenJacobs\Mozart\Config\Psr4;
+use CoenJacobs\Mozart\Exceptions\FileOperationException;
 use Symfony\Component\Finder\SplFileInfo;
 
 class Mover
@@ -19,7 +20,7 @@ class Mover
     /** @var array<string, string> Package names mapped to installed directory names. */
     protected array $movedPackages = [];
 
-    /** @var array<string> */
+    /** @var array<string, true> Real paths of successfully copied files. */
     protected array $movedFiles = [];
 
     public function __construct(Mozart $config)
@@ -141,10 +142,34 @@ class Mover
             foreach ($filesToMove as $foundFile) {
                 $this->moveFile($autoloader, $foundFile);
             }
+
+            if ($autoloader instanceof Files && $this->config->getDeleteVendorDirectories()) {
+                $this->verifyDeclaredFiles($autoloader);
+            }
         }
 
-        if (!isset($this->movedPackages[$package->getName()])) {
-            $this->movedPackages[$package->getName()] = $package->getDirectoryName();
+        $this->movedPackages[$package->getName()] = $package->getDirectoryName();
+    }
+
+    /**
+     * Verify that every autoload.files entry was copied before allowing vendor cleanup.
+     *
+     * @throws FileOperationException If a declared source file is missing or was skipped.
+     */
+    private function verifyDeclaredFiles(Files $autoloader): void
+    {
+        $package = $autoloader->getPackage();
+        $sourceDir = $this->config->getWorkingDir() . 'vendor/' . $package->getDirectoryName() . '/';
+
+        // Files runs last, so PSR and classmap copies count towards the same declarations.
+        foreach ($autoloader->getDeclaredFiles() as $file) {
+            $path = realpath($sourceDir . $file);
+            if ($path === false || !isset($this->movedFiles[$path])) {
+                throw new FileOperationException(
+                    "Skipped vendor cleanup because Mozart did not copy autoload.files entry "
+                    . "'{$file}' from package '{$package->getName()}'."
+                );
+            }
         }
     }
 
@@ -163,14 +188,15 @@ class Mover
 
     private function moveFile(Autoloader $autoloader, SplFileInfo $file): void
     {
-        if (in_array($file->getRealPath(), $this->movedFiles)) {
+        $path = $file->getRealPath();
+        if (isset($this->movedFiles[$path])) {
             return;
         }
 
         $targetFile = $autoloader->getTargetFilePath($file);
         $this->copyFile($file, $targetFile);
 
-        $this->movedFiles[] = $file->getRealPath();
+        $this->movedFiles[$path] = true;
     }
 
     private function copyFile(SplFileInfo $file, string $targetFile): void
