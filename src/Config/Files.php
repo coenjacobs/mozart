@@ -66,25 +66,24 @@ class Files extends AbstractAutoloader
             $sourcePath = $fileHandler->getConfig()->getWorkingDir() . 'vendor'
                 . DIRECTORY_SEPARATOR . $this->getPackage()->getDirectoryName();
 
-            $files = $fileHandler->getFile($sourcePath, basename($file));
+            $expectedPath = str_replace('\\', '/', $file);
+            $files = $fileHandler->getFile($sourcePath, basename($expectedPath));
 
             foreach ($files as $foundFile) {
-                // Verify this is the exact file we're looking for (not just matching the basename)
-                $relativePath = str_replace(
-                    $sourcePath . DIRECTORY_SEPARATOR,
-                    '',
-                    $foundFile->getRealPath()
-                );
-                $relativePath = str_replace(DIRECTORY_SEPARATOR, '/', $relativePath);
-                $expectedPath = str_replace(DIRECTORY_SEPARATOR, '/', $file);
-
-                if ($relativePath === $expectedPath) {
-                    $filePath = $foundFile->getRealPath();
-                    $filesToMove[$filePath] = $foundFile;
-
-                    $relativeDir = dirname($relativePath);
-                    $this->fileRelativeDirs[$filePath] = ($relativeDir === '.') ? '' : $relativeDir;
+                // Finder already knows the package-relative path, even when realpath() changes the prefix.
+                $relativePath = str_replace('\\', '/', $foundFile->getRelativePathname());
+                if ($relativePath !== $expectedPath) {
+                    continue;
                 }
+
+                $filePath = $foundFile->getRealPath();
+                if ($filePath === false) {
+                    continue;
+                }
+
+                $filesToMove[$filePath] = $foundFile;
+                $relativeDir = dirname($relativePath);
+                $this->fileRelativeDirs[$filePath] = ($relativeDir === '.') ? '' : $relativeDir;
             }
         }
 
