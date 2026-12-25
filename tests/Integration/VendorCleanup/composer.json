@@ -1,0 +1,16 @@
+{
+    "name": "example/project",
+    "require": {
+        "example/shared": "*",
+        "example/library": "*"
+    },
+    "extra": {
+        "mozart": {
+            "dep_namespace": "Example\\Project\\Dependencies",
+            "dep_directory": "/vendor-prefixed/",
+            "classmap_directory": "/vendor-prefixed/",
+            "classmap_prefix": "ExampleProject_",
+            "delete_vendor_directories": true
+        }
+    }
+}
