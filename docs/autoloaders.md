@@ -89,7 +89,9 @@ The most complex autoloader type. Handles Composer's `files` autoloading:
 - A namespaced file (has a `namespace` declaration) — routed to `dep_directory`, processed with `NamespaceReplacer`
 - A global-scope file (no namespace) — routed to `classmap_directory`, processed with `GlobalScopeReplacer`
 
-**File discovery:** Finder searches the package by basename. `Files::getFiles()` compares Finder's `getRelativePathname()` with the full `autoload.files` entry after normalizing both to forward slashes. Stripping the package directory from `getRealPath()` can silently miss files when Windows uses mixed separators or a symlink changes the absolute path (issue #413). Mozart still uses the real path to deduplicate files.
+**Package-relative paths:** Mozart normalizes `files`, PSR-4 and PSR-0 paths when reading the autoload config. Discovery, PSR overlap checks and vendor cleanup must agree that `src/f.php`, `src\f.php`, `./src/f.php` and `src//f.php` name the same file (issue #425). Normalization leaves `..` segments and trailing separators intact so an invalid file declaration cannot become a valid match.
+
+**File discovery:** Finder searches the package by basename. `Files::getFiles()` compares Finder's `getRelativePathname()` with the full normalized `autoload.files` entry using forward slashes. Stripping the package directory from `getRealPath()` can silently miss files when Windows uses mixed separators or a symlink changes the absolute path (issue #413). Mozart uses real paths to deduplicate files and verify successful copies before vendor cleanup.
 
 **Namespace detection:** `Files::getDetectedNamespace()` parses each file's AST to find a `Namespace_` node. Results are cached in `$detectedNamespaces`.
 
