@@ -2,6 +2,7 @@
 
 namespace CoenJacobs\Mozart\Composer\Autoload;
 
+use CoenJacobs\Mozart\Autoload\PathHelper;
 use CoenJacobs\Mozart\FilesHandler;
 use Symfony\Component\Finder\SplFileInfo;
 
@@ -27,14 +28,10 @@ abstract class NamespaceAutoloader extends AbstractAutoloader
      */
     public function processConfig($autoloadConfig): void
     {
-        if (is_array($autoloadConfig)) {
-            foreach ($autoloadConfig as $path) {
-                array_push($this->paths, $path);
-            }
-
-            return;
+        $pathHelper = new PathHelper();
+        foreach ((array) $autoloadConfig as $path) {
+            $this->paths[] = $pathHelper->normalizePackagePath($path);
         }
-        array_push($this->paths, $autoloadConfig);
     }
 
     public function setNamespace(string $namespace): void
