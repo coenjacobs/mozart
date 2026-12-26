@@ -3,7 +3,7 @@
 namespace CoenJacobs\Mozart\Autoload;
 
 /**
- * Normalizes and relativizes paths for generated autoloader files.
+ * Normalizes and relativizes autoloader paths.
  */
 final class PathHelper
 {
@@ -16,6 +16,15 @@ final class PathHelper
         $normalized = preg_replace('#/+#', '/', $normalized) ?? $normalized;
 
         return $normalized;
+    }
+
+    /**
+     * Remove redundant ./ segments without resolving parent directories or stripping a trailing slash.
+     */
+    public function normalizePackagePath(string $path): string
+    {
+        $normalized = $this->normalize($path);
+        return preg_replace('#(^|/)(?:\./)+#', '$1', $normalized) ?? $normalized;
     }
 
     /**
