@@ -37,12 +37,70 @@ class VendorCleanupTest extends IntegrationTestCase
         ]));
     }
 
+    public static function standaloneFiles(): iterable
+    {
+        foreach (['src/f.php', 'src\\f.php', './src/f.php', 'src//f.php'] as $entry) {
+            yield $entry . ' with cleanup' => [$entry, true];
+            yield $entry . ' without cleanup' => [$entry, false];
+        }
+    }
+
+    #[Test]
+    #[DataProvider('standaloneFiles')]
+    public function it_loads_the_prefixed_helper_for_equivalent_paths(string $entry, bool $cleanup): void
+    {
+        $config = json_decode(file_get_contents('composer.json'));
+        $config->extra->mozart->generate_autoloader = true;
+        $config->extra->mozart->delete_vendor_directories = $cleanup;
+        $config->extra->mozart->functions_prefix = 'example_';
+        file_put_contents('composer.json', json_encode($config));
+        mkdir('vendor/composer');
+        copy(dirname(__DIR__, 3) . '/vendor/composer/ClassLoader.php', 'vendor/composer/ClassLoader.php');
+
+        $this->configureLibrary(['files' => [$entry]]);
+        mkdir('vendor/example/library/src');
+        file_put_contents('vendor/example/library/src/f.php', '<?php function helper() { return "loaded"; }');
+        file_put_contents('vendor/example/library/f.php', '<?php function unrelated() {}');
+
+        $command = new CommandTester(new Compose());
+        $this->assertSame(0, $command->execute([]), $command->getDisplay());
+        $this->assertSame(!$cleanup, is_dir('vendor/example/library'));
+        $this->assertFileExists('vendor-prefixed/example/library/src/f.php');
+        $this->assertFileDoesNotExist('vendor-prefixed/example/library/f.php');
+
+        // Load each generated autoloader in a fresh process to avoid sharing functions between cases.
+        $script = 'require "vendor-prefixed/autoload.php"; echo example_helper();';
+        exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script) . ' 2>&1', $output, $status);
+        $this->assertSame(0, $status, implode("\n", $output));
+        $this->assertSame(['loaded'], $output);
+    }
+
+    #[Test]
+    public function it_verifies_mixed_separators_in_a_symlinked_package(): void
+    {
+        $this->configureLibrary(['files' => ['.\\src//./f.php']]);
+        mkdir('vendor/example/library/src');
+        file_put_contents('vendor/example/library/src/f.php', '<?php');
+        rename('vendor/example/library', 'library');
+        symlink($this->testsWorkingDir . '/library', 'vendor/example/library');
+
+        try {
+            $this->assertSame(0, $this->runMozart());
+            $this->assertFileExists('vendor-prefixed/example/library/src/f.php');
+            $this->assertFileExists('vendor/example/library/src/f.php');
+        } finally {
+            unlink('vendor/example/library');
+        }
+    }
+
     public static function skippedFiles(): array
     {
         return [
             'all skipped' => [['.bootstrap.php'], '.bootstrap.php'],
             'one skipped' => [['init.php', '.bootstrap.php'], '.bootstrap.php'],
             'missing' => [['missing.php'], 'missing.php'],
+            'missing intermediate directory' => [['missing/../init.php'], 'missing/../init.php'],
+            'trailing separator on file' => [['init.php/'], 'init.php/'],
         ];
     }
 
@@ -78,6 +136,21 @@ class VendorCleanupTest extends IntegrationTestCase
         $this->assertSame(0, $this->runMozart());
         $this->assertDirectoryExists('vendor/example/library');
         $this->assertDirectoryExists('vendor/example/shared');
+    }
+
+    #[Test]
+    public function it_verifies_a_psr_copy_with_mixed_separators(): void
+    {
+        $this->configureLibrary([
+            'psr-4' => ['Library\\' => './src\\utils//'],
+            'files' => ['src//utils\\helpers.php'],
+        ]);
+        mkdir('vendor/example/library/src/utils', 0777, true);
+        file_put_contents('vendor/example/library/src/utils/helpers.php', '<?php namespace Library;');
+
+        $this->assertSame(0, $this->runMozart());
+        $this->assertFileExists('vendor-prefixed/Library/helpers.php');
+        $this->assertDirectoryDoesNotExist('vendor/example/library');
     }
 
     #[Test]

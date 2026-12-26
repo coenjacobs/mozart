@@ -162,6 +162,7 @@ Several GitHub issues have dedicated regression tests to prevent recurrence:
 | #325 | `Unit/Replace/ParentReplacerTest` | Parent files-autoloader entries with namespaced constants/functions not propagated |
 | #326 | `Integration/FilesAutoloaderBasenameCollision` | Files autoloader flattening same-basename global files into one target |
 | #413 | `Unit/Autoload/FilesAutoloaderTargetFileTest` | Skipping declared files when Windows separators or a non-canonical package path change the absolute path, or matching an undeclared file with the same basename |
+| #425 | `Unit/Autoload/FilesAutoloaderTargetFileTest` + `Integration/VendorCleanup` | Equivalent `autoload.files` paths failing discovery, PSR overlap checks or vendor cleanup |
 | #347 | `Unit/Replace/GlobalScope/NameVisitorTest` + `NameReplacerTest` | Combined class/constant/function map routing and suffix-based existence checks |
 | #394 | `Unit/Replace/Issues/Issue394Test` | Heredoc and nowdoc value changes with unusual line endings and closing labels that fail to parse before PHP 7.3 |
 | #397 | `Unit/PackageFinderTest` + `Unit/MoverTest` + `Unit/Replace/ParentReplacerTest` + `Integration/CircularDependency` | Infinite recursion when installed packages depend on each other (dependency loading and every recursive tree walker) |
