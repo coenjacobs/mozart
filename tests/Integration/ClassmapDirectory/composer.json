@@ -1,0 +1,14 @@
+{
+    "name": "example/plugin",
+    "require": {
+        "ex/lib": "*"
+    },
+    "extra": {
+        "mozart": {
+            "dep_namespace": "Fixture\\Vendor",
+            "dep_directory": "/dependencies/",
+            "classmap_directory": "classes/",
+            "classmap_prefix": "Fixture_"
+        }
+    }
+}
