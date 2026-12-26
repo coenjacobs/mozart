@@ -86,30 +86,10 @@ class Classmap extends AbstractAutoloader
      */
     public function getTargetFilePath(SplFileInfo $file): string
     {
-        $suffix = '';
-        foreach ($this->paths as $path) {
-            $directoryName = $this->getPackage()->getDirectoryName();
-            $searchPath = str_replace('/', DIRECTORY_SEPARATOR, $directoryName . DIRECTORY_SEPARATOR . $path);
-            if (str_contains($file->getPathname(), $searchPath)) {
-                $suffix = $path;
-                break;
-            }
-        }
+        // Finder makes paths relative to the declared directory or, for file entries, the package root.
+        $package = str_replace('/', DIRECTORY_SEPARATOR, $this->getPackage()->getDirectoryName());
 
-        $namespacePath = $this->getPackage()->getDirectoryName();
-        $replaceWith = $this->fileHandler->getConfig()->getClassmapDirectory() . $namespacePath . DIRECTORY_SEPARATOR;
-
-        $targetFile = str_replace($this->fileHandler->getConfig()->getWorkingDir(), $replaceWith, $file->getPathname());
-
-        $directoryName = $this->getPackage()->getDirectoryName();
-        $packageVendorPath = DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . $directoryName
-                                . DIRECTORY_SEPARATOR;
-
-        if (! empty($suffix)) {
-            $packageVendorPath = $packageVendorPath . DIRECTORY_SEPARATOR . $suffix;
-        }
-
-        $packageVendorPath = str_replace('/', DIRECTORY_SEPARATOR, $packageVendorPath);
-        return str_replace($packageVendorPath, DIRECTORY_SEPARATOR, $targetFile);
+        return $this->fileHandler->getConfig()->getClassmapDirectory()
+            . $package . DIRECTORY_SEPARATOR . $file->getRelativePathname();
     }
 }
