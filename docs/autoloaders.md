@@ -70,6 +70,8 @@ Handles packages that define classmap autoloading. The config can contain both d
 
 **File discovery:** Directories are scanned recursively for all files. Individual `.php` files are found by name within the package directory. Non-existent directories are skipped.
 
+**Target paths:** Under `classmap_directory/{package}/`, Mozart uses Finder's path relative to the scanned directory. Both `src` and `src/` map `src/sub/Foo.php` to `sub/Foo.php`. An individual file matched by name keeps its package-relative path. Reconstructing the source prefix with a double separator left a nested `vendor/` in the output, which Finder skips during replacement (issue #241).
+
 **Replacement:** Uses `GlobalScopeReplacer` which only renames class/interface/trait declarations in the global namespace. See [Replace Pipeline](replace-pipeline.md) for the two-pass process.
 
 ## Files
