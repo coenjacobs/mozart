@@ -2,6 +2,7 @@
 
 namespace CoenJacobs\Mozart;
 
+use CoenJacobs\Mozart\Autoload\FilesAutoloadSorter;
 use CoenJacobs\Mozart\Composer\Autoload\Autoloader;
 use CoenJacobs\Mozart\Config\Classmap;
 use CoenJacobs\Mozart\Config\Files;
@@ -17,13 +18,13 @@ class Mover
     protected Mozart $config;
     protected FilesHandler $files;
 
-    /** @var array<string, string> Package names mapped to installed directory names. */
+    /** @var array<string, Package> Moved packages keyed by name. */
     protected array $movedPackages = [];
 
     /** @var array<string, true> Real paths of successfully copied files. */
     protected array $movedFiles = [];
 
-    /** @var array<string> Target paths of files moved from Files autoloaders. */
+    /** @var array<string, string[]> Eager-load targets grouped by package name. */
     protected array $fileTargets = [];
 
     public function __construct(Mozart $config)
@@ -151,7 +152,7 @@ class Mover
             }
         }
 
-        $this->movedPackages[$package->getName()] = $package->getDirectoryName();
+        $this->movedPackages[$package->getName()] = $package;
     }
 
     private function verifyDeclaredFiles(Files $autoloader): void
@@ -195,7 +196,7 @@ class Mover
         $this->copyFile($file, $targetFile);
 
         if ($autoloader instanceof Files) {
-            $this->fileTargets[] = $targetFile;
+            $this->fileTargets[$autoloader->getPackage()->getName()][] = $targetFile;
         }
 
         $this->movedFiles[$path] = true;
@@ -219,7 +220,7 @@ class Mover
      */
     public function getFilesAutoloaderTargets(): array
     {
-        return $this->fileTargets;
+        return (new FilesAutoloadSorter($this->movedPackages))->sort($this->fileTargets);
     }
 
     /**
@@ -234,12 +235,12 @@ class Mover
     {
         $preservedLookup = array_fill_keys($preservedPackages, true);
 
-        foreach ($this->movedPackages as $packageName => $packageDirectory) {
+        foreach ($this->movedPackages as $packageName => $package) {
             if (isset($preservedLookup[$packageName])) {
                 continue;
             }
 
-            $packageDir = 'vendor' . DIRECTORY_SEPARATOR . $packageDirectory;
+            $packageDir = 'vendor' . DIRECTORY_SEPARATOR . $package->getDirectoryName();
             if (!is_dir($packageDir) || is_link($packageDir)) {
                 continue;
             }

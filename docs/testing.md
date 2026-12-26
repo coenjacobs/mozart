@@ -166,3 +166,4 @@ Several GitHub issues have dedicated regression tests to prevent recurrence:
 | #394 | `Unit/Replace/Issues/Issue394Test` | Heredoc and nowdoc value changes with unusual line endings and closing labels that fail to parse before PHP 7.3 |
 | #397 | `Unit/PackageFinderTest` + `Unit/MoverTest` + `Unit/Replace/ParentReplacerTest` + `Integration/CircularDependency` | Infinite recursion when installed packages depend on each other (dependency loading and every recursive tree walker) |
 | #413 | `Integration/VendorCleanup` | Deleting original packages when any declared `autoload.files` entry was skipped |
+| #427 | `Integration/FilesAutoloadOrder` | Running startup files before their dependencies, unstable ordering across discovery orders, or disagreement between the static and standalone files maps |
