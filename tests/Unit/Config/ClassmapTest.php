@@ -8,6 +8,7 @@ use CoenJacobs\Mozart\Config\Classmap;
 use CoenJacobs\Mozart\Config\Mozart;
 use CoenJacobs\Mozart\Config\Package;
 use CoenJacobs\Mozart\FilesHandler;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
@@ -16,12 +17,18 @@ use RecursiveIteratorIterator;
 class ClassmapTest extends TestCase
 {
     private string $workingDir;
+    private FilesHandler $filesHandler;
 
     public function setUp(): void
     {
         parent::setUp();
 
         $this->workingDir = sys_get_temp_dir() . '/mozart_classmap_test_' . uniqid();
+        $config = new Mozart();
+        $config->setClassmapDirectory('classes/');
+        $config->setWorkingDir($this->workingDir);
+        $this->filesHandler = new FilesHandler($config);
+
         mkdir($this->workingDir . '/vendor/fixture/package/src', 0777, true);
 
         file_put_contents(
@@ -52,11 +59,49 @@ class ClassmapTest extends TestCase
         $this->assertSame(array_values(array_unique($paths)), $paths);
     }
 
+    public static function classmapTargets(): array
+    {
+        return [
+            'directory' => [['src'], 'src/Duplicate.php', 'Duplicate.php'],
+            'trailing slash' => [['src/'], 'src/Duplicate.php', 'Duplicate.php'],
+            'nested file' => [['src/'], 'src/sub/Child.php', 'sub/Child.php'],
+            'nested directory' => [['src/sub'], 'src/sub/Child.php', 'Child.php'],
+            'individual file' => [['Root.php'], 'Root.php', 'Root.php'],
+            'file by name' => [['Duplicate.php'], 'src/Duplicate.php', 'src/Duplicate.php'],
+            'overlapping entries' => [['src', 'Duplicate.php'], 'src/Duplicate.php', 'Duplicate.php'],
+            'separate entries' => [['src', 'Root.php'], 'Root.php', 'Root.php'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('classmapTargets')]
+    public function it_uses_the_scan_relative_path(array $entries, string $source, string $target): void
+    {
+        $package = $this->workingDir . '/vendor/fixture/package';
+        mkdir($package . '/src/sub');
+        file_put_contents($package . '/src/sub/Child.php', '<?php class Child {}');
+        file_put_contents($package . '/Root.php', '<?php class Root {}');
+
+        $classmap = $this->getClassmap($entries);
+        $files = $classmap->getFiles($this->filesHandler);
+        $file = $files[realpath($package . '/' . $source)];
+
+        $this->assertSame(
+            str_replace('/', DIRECTORY_SEPARATOR, 'classes/fixture/package/' . $target),
+            $classmap->getTargetFilePath($file)
+        );
+    }
+
     /**
      * @param string[] $classmap
      * @return array<string, \Symfony\Component\Finder\SplFileInfo>
      */
     private function getClassmapFiles(array $classmap): array
+    {
+        return $this->getClassmap($classmap)->getFiles($this->filesHandler);
+    }
+
+    private function getClassmap(array $classmap): Classmap
     {
         $package = new Package();
         $package->name = 'fixture/package';
@@ -66,10 +111,7 @@ class ClassmapTest extends TestCase
         $autoloaders = $package->getAutoloaders();
         $this->assertInstanceOf(Classmap::class, $autoloaders[0]);
 
-        $config = new Mozart();
-        $config->setWorkingDir($this->workingDir);
-
-        return $autoloaders[0]->getFiles(new FilesHandler($config));
+        return $autoloaders[0];
     }
 
     /**

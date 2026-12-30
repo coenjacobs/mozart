@@ -1,0 +1,13 @@
+{
+    "name": "example/plugin",
+    "require": {
+        "ex/lib": "*"
+    },
+    "extra": {
+        "mozart": {
+            "classmap_directory": "classes/",
+            "classmap_prefix": "Fixture_",
+            "generate_autoloader": false
+        }
+    }
+}
