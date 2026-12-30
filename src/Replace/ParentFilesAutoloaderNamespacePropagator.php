@@ -16,16 +16,19 @@ class ParentFilesAutoloaderNamespacePropagator
 
     private FilesHandler $files;
 
+    private FilesAutoloaderTargets $fileTargets;
+
     /** @var array<int, string[]> */
     private array $namespaceCache = [];
 
     /**
      * Create a namespace propagator for child Files autoloaders.
      */
-    public function __construct(Mozart $config, FilesHandler $files)
+    public function __construct(Mozart $config, FilesHandler $files, ?FilesAutoloaderTargets $fileTargets = null)
     {
         $this->config = $config;
         $this->files = $files;
+        $this->fileTargets = $fileTargets ?? new FilesAutoloaderTargets($files, null);
     }
 
     /**
@@ -110,14 +113,12 @@ class ParentFilesAutoloaderNamespacePropagator
 
         $namespaces = [];
 
-        foreach ($autoloader->getFiles($this->files) as $file) {
-            $namespace = $autoloader->getDetectedNamespace($file);
-
-            if ($namespace === null || $namespace === '') {
-                continue;
+        foreach ($this->fileTargets->forAutoloader($autoloader) as $scopes) {
+            foreach ($scopes as $namespace) {
+                if ($namespace !== null && $namespace !== '') {
+                    $namespaces[$namespace] = true;
+                }
             }
-
-            $namespaces[$namespace] = true;
         }
 
         $this->namespaceCache[$cacheKey] = array_keys($namespaces);

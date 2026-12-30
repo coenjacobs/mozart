@@ -161,6 +161,7 @@ Several GitHub issues have dedicated regression tests to prevent recurrence:
 | #327 | `Unit/Autoload/AutoloaderGeneratorTest` | Incorrect generated `$baseDir` depth when `dep_directory` uses Windows separators |
 | #341 | `Unit/Autoload/AutoloaderGeneratorTest` | Absolute classmap paths when scanned file paths do not exactly match the configured working directory |
 | #325 | `Unit/Replace/ParentReplacerTest` | Parent files-autoloader entries with namespaced constants/functions not propagated |
+| #429 | `Integration/OverlappingAutoloadFiles` | Double prefixes, unprefixed helpers shared between bundles, and mismatched guards in relative bootstrap includes when PSR or classmap paths overlap `autoload.files` |
 | #326 | `Integration/FilesAutoloaderBasenameCollision` | Files autoloader flattening same-basename global files into one target |
 | #413 | `Unit/Autoload/FilesAutoloaderTargetFileTest` | Skipping declared files when Windows separators or a non-canonical package path change the absolute path, or matching an undeclared file with the same basename |
 | #425 | `Unit/Autoload/FilesAutoloaderTargetFileTest` + `Integration/VendorCleanup` | Equivalent `autoload.files` paths failing discovery, PSR overlap checks or vendor cleanup |

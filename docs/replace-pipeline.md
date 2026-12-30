@@ -14,7 +14,9 @@ Replacer (orchestrator)
   -> Each replacer: parse PHP -> traverse AST with visitor -> print modified AST
 ```
 
-For files autoloader entries, the `Replacer` inspects each file individually: namespaced files use `NamespaceReplacer`, global-scope files use `GlobalScopeReplacer`.
+For `autoload.files` entries, `FilesAutoloaderTargets` pairs each copied destination with the scopes in its original source. The copy may already have undergone PSR namespace replacement. Global declarations and global references each get one pass per destination, while namespace replacements can still run for other namespaces and dependencies (issue #429).
+
+A bootstrap may use `require __DIR__ . '/bootstrap80.php'` to select an alternative set of guarded declarations. Replacement follows literal PHP sibling includes present in both the source and output so the declarations match the rewritten guards. These siblings do not become eager-load entries.
 
 ## Namespace replacement
 
@@ -153,8 +155,7 @@ The database is regenerated with `bash tools/generate-php-symbols.sh`, which run
 
 Multiple points in the replacement flow need `is_dir()` checks because directories may not exist:
 
-- `Replacer::replacePackageByAutoloader()` — classmap source path may not exist
-- `Replacer::replaceInDirectory()` — namespace directory may not exist
+- `Replacer::replaceInDirectory()` — namespace or classmap directory may not exist
 - `ParentReplacer::replaceParentClassesInDirectory()` — directory may not exist yet
 - `NamespaceAutoloader::getFiles()` — PSR-4 paths (especially when defined as arrays) may list non-existent directories
 - `Classmap::getFiles()` — classmap paths may not exist

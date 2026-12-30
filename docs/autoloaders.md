@@ -97,7 +97,7 @@ The most complex autoloader type. Handles Composer's `files` autoloading:
 
 **Namespace detection:** `Files::getDetectedNamespace()` parses each file's AST to find a `Namespace_` node. Results are cached in `$detectedNamespaces`.
 
-**PSR overlap handling:** Files that are already inside a PSR-4 or PSR-0 path from the same package are skipped (`isInsidePsrPath()`). This prevents duplicate processing when a file is listed in both `files` and covered by a PSR-4 path.
+**Overlapping declarations:** `isInsidePsrPath()` skips PSR-covered entries during Files discovery. Replacement still needs the declared files that PSR or classmap autoloaders copied (issue #429). It uses `Mover::getDeclaredFileTargets()` because a standalone Files path can point somewhere else. For example, a global helper under a package-root PSR-4 mapping needs both its namespace imports and its global declarations prefixed at the PSR-4 destination.
 
 **Target path determination:** `Files::getTargetFilePath()` routes based on detected namespace, preserving the source-relative directory to avoid basename collisions:
 - Namespaced file → `dep_directory/{namespace path}/{relative dir}/{filename}`

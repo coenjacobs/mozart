@@ -69,10 +69,11 @@ class Compose
 
         $mover = new Mover($config);
         $builtInSymbols = new BuiltInSymbols();
-        $replacer = new Replacer($config, $builtInSymbols);
 
         $mover->deleteTargetDirs($packages);
         $mover->movePackages($packages);
+
+        $replacer = new Replacer($config, $builtInSymbols, $mover->getDeclaredFileTargets());
         $replacer->replacePackages($packages);
 
         $parentReplacer = new ParentReplacer($config, $replacer);

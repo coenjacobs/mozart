@@ -4,7 +4,6 @@ namespace CoenJacobs\Mozart\Replace;
 
 use CoenJacobs\Mozart\Composer\Autoload\Autoloader;
 use CoenJacobs\Mozart\Composer\Autoload\NamespaceAutoloader;
-use CoenJacobs\Mozart\Config\Classmap;
 use CoenJacobs\Mozart\Config\Files;
 use CoenJacobs\Mozart\Config\Mozart;
 use CoenJacobs\Mozart\Config\Package;
@@ -33,11 +32,23 @@ class Replacer
 
     protected BuiltInSymbolsInterface $builtInSymbols;
 
-    public function __construct(Mozart $config, BuiltInSymbolsInterface $builtInSymbols)
-    {
+    public readonly FilesAutoloaderTargets $fileTargets;
+
+    /** @var array<string, true> Destinations already visited by the global declaration pass. */
+    private array $renamedFiles = [];
+
+    /**
+     * @param array<string, array<string, string>>|null $declaredFileTargets Copied declarations from Mover.
+     */
+    public function __construct(
+        Mozart $config,
+        BuiltInSymbolsInterface $builtInSymbols,
+        ?array $declaredFileTargets = null
+    ) {
         $this->config         = $config;
         $this->files          = new FilesHandler($config);
         $this->builtInSymbols = $builtInSymbols;
+        $this->fileTargets    = new FilesAutoloaderTargets($this->files, $declaredFileTargets);
     }
 
     /**
@@ -74,7 +85,21 @@ class Replacer
      */
     public function replaceInFile(string $targetFile, Autoloader $autoloader): void
     {
+        $this->replaceWith($targetFile, $this->getReplacerByAutoloader($autoloader));
+    }
+
+    private function replaceWith(string $targetFile, AutoloadReplacer $replacer): void
+    {
         $targetFile = str_replace($this->config->getWorkingDir(), '', $targetFile);
+
+        // Only deduplicate global declarations. Namespace passes may still need to update the same copy.
+        $destination = realpath($this->config->getWorkingDir() . $targetFile);
+        if ($destination === false) {
+            return;
+        }
+        if ($replacer instanceof GlobalScopeReplacer && isset($this->renamedFiles[$destination])) {
+            return;
+        }
 
         try {
             $contents = $this->files->readFile($targetFile);
@@ -87,10 +112,10 @@ class Replacer
             return;
         }
 
-        $replacer = $this->getReplacerByAutoloader($autoloader);
         $contents = $replacer->replace($contents);
 
         if ($replacer instanceof GlobalScopeReplacer) {
+            $this->renamedFiles[$destination] = true;
             $this->replacedClasses = array_merge($this->replacedClasses, $replacer->getReplacedClasses());
             $this->replacedConstants = array_merge(
                 $this->replacedConstants,
@@ -136,100 +161,41 @@ class Replacer
             return;
         }
 
-        if ($autoloader instanceof NamespaceAutoloader) {
-            $sourcePath = $this->config->getWorkingDir() . $this->config->getDepDirectory()
-                           . str_replace('\\', DIRECTORY_SEPARATOR, $autoloader->getNamespace());
-            $this->replaceInDirectory($autoloader, $sourcePath);
-        } elseif ($autoloader instanceof Classmap) {
-            $sourcePath = $this->config->getWorkingDir()
-                           . $this->config->getClassmapDirectory()
-                           . $package->getDirectoryName();
-
-            if (!is_dir($sourcePath)) {
-                return;
-            }
-
-            $files = $this->files->getFilesFromPath($sourcePath);
-
-            foreach ($files as $foundFile) {
-                $targetFile = $foundFile->getRealPath();
-
-                if (str_ends_with($targetFile, '.php')) {
-                    $this->replaceInFile($targetFile, $autoloader);
-                }
-            }
-        } elseif ($autoloader instanceof Files) {
+        if ($autoloader instanceof Files) {
             $this->replaceFilesAutoloader($autoloader);
+            return;
         }
+
+        $directory = $autoloader instanceof NamespaceAutoloader
+            ? $this->config->getDepDirectory() . str_replace('\\', DIRECTORY_SEPARATOR, $autoloader->getNamespace())
+            : $this->config->getClassmapDirectory() . $package->getDirectoryName();
+        $this->replaceInDirectory($autoloader, $this->config->getWorkingDir() . $directory);
     }
 
     /**
-     * Handle replacement for Files autoloader entries.
-     *
-     * Files with namespaces use NamespaceReplacer, files without use GlobalScopeReplacer.
+     * A declared file may contain both named and global namespace blocks.
      */
     protected function replaceFilesAutoloader(Files $autoloader): void
     {
-        $filesToProcess = $autoloader->getFiles($this->files);
+        foreach ($this->fileTargets->forAutoloader($autoloader) as $target => $scopes) {
+            foreach ($scopes as $namespace) {
+                if ($namespace === null) {
+                    $this->replaceInFile($target, $autoloader);
+                    continue;
+                }
 
-        foreach ($filesToProcess as $file) {
-            $targetFile = $autoloader->getTargetFilePath($file);
-            $fullPath = $this->config->getWorkingDir() . $targetFile;
-
-            if (!str_ends_with($fullPath, '.php')) {
-                continue;
-            }
-
-            $targetFile = str_replace($this->config->getWorkingDir(), '', $fullPath);
-
-            try {
-                $contents = $this->files->readFile($targetFile);
-            } catch (\CoenJacobs\Mozart\Exceptions\FileOperationException) {
-                continue;
-            }
-
-            if (empty($contents)) {
-                continue;
-            }
-
-            // Use appropriate replacer based on whether file has a namespace
-            $detectedNamespace = $autoloader->getDetectedNamespace($file);
-            $replacer = new GlobalScopeReplacer(
-                $this->config->getClassmapPrefix(),
-                $this->builtInSymbols,
-                $this->config->getConstantPrefix(),
-                $this->config->getFunctionsPrefix()
-            );
-
-            if ($detectedNamespace !== null) {
                 $replacer = new NamespaceReplacer($this->config->getDependencyNamespace());
-                $replacer->setSearchNamespace($detectedNamespace);
+                $replacer->setSearchNamespace($namespace);
+                $replacer->setAutoloader($autoloader);
+                $this->replaceWith($target, $replacer);
             }
-
-            $replacer->setAutoloader($autoloader);
-
-            $contents = $replacer->replace($contents);
-
-            if ($replacer instanceof GlobalScopeReplacer) {
-                $this->replacedClasses = array_merge($this->replacedClasses, $replacer->getReplacedClasses());
-                $this->replacedConstants = array_merge(
-                    $this->replacedConstants,
-                    $replacer->getReplacedConstants()
-                );
-                $this->replacedFunctions = array_merge(
-                    $this->replacedFunctions,
-                    $replacer->getReplacedFunctions()
-                );
-            }
-
-            $this->files->writeFile($targetFile, $contents);
         }
     }
 
     /**
-     * Replace namespace references in all PHP files within a directory.
+     * Replace namespace references or global declarations in the PHP files within a directory.
      */
-    public function replaceInDirectory(NamespaceAutoloader $autoloader, string $directory): void
+    public function replaceInDirectory(Autoloader $autoloader, string $directory): void
     {
         if (!is_dir($directory)) {
             return;
