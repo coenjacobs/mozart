@@ -174,12 +174,19 @@ class Mozart
 
     /**
      * Check whether autoloader generation is enabled.
+     *
+     * @SuppressWarnings(PHPMD.BooleanGetMethodName)
      */
     public function getGenerateAutoloader(): bool
     {
         return $this->generateAutoloader;
     }
 
+    /**
+     * Check whether processed vendor directories should be deleted.
+     *
+     * @SuppressWarnings(PHPMD.BooleanGetMethodName)
+     */
     public function getDeleteVendorDirectories(): bool
     {
         return $this->deleteVendorDirs;

@@ -48,7 +48,7 @@ docker compose run --rm actions-tester composer test:phpunit
 
 In CI, the workflow pre-builds the `mozart:latest` image, which `actions-tester` then uses directly (no double-build).
 
-The Dockerfile has multiple stages: `base` -> `builder` (for testing) -> `develop` (adds Xdebug) -> `packager` -> `application`. CI builds target the `builder` stage.
+CI targets the `builder` stage. Local development uses `develop`, which adds Xdebug. The [production build](docker.md#dockerfile-stages) skips both stages to avoid installing 64-bit-only development tools.
 
 ## CI checks
 
@@ -70,7 +70,9 @@ Several lines in `src/` sit just under the 120-character PSR-12 soft limit. Mech
 
 `php-doc-check src` requires **every public method in `src/` to have a docblock**. Missing one fails CI. This is the least obvious check — when adding a new public method, always add a docblock.
 
-### PHPMD suppressions
+### PHPMD
+
+Run `composer test:phpmd` to use PHPMD 3's `analyze` command. The old positional syntax emits a deprecation notice. PHPMD 3 also checks native `bool` return types for `BooleanGetMethodName`. Existing public configuration getters keep their names for compatibility and suppress only that rule on the affected methods.
 
 When a PHPMD violation is intentional, suppress it with an annotation:
 

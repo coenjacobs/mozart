@@ -81,7 +81,7 @@ class ParentReplacer
      */
     public function replaceParentClassesInDirectory(string $directory): void
     {
-        $this->replaceParentClassesWithReplacerInDirectory($directory, $this->createNameReplacer());
+        $this->replaceSymbolsInDirectory($directory, $this->createNameReplacer());
     }
 
     /**
@@ -105,7 +105,7 @@ class ParentReplacer
     /**
      * Replace pass-2 global-scope symbols across all PHP files in a directory.
      */
-    private function replaceParentClassesWithReplacerInDirectory(string $directory, NameReplacer $replacer): void
+    private function replaceSymbolsInDirectory(string $directory, NameReplacer $replacer): void
     {
         $directory = trim($directory, '/');
 
@@ -218,7 +218,7 @@ class ParentReplacer
             $this->namespacePropagator->replaceInDirectory($directory, $autoloader);
         }
 
-        $this->replaceParentClassesWithReplacerInDirectory($this->toRelativePath($directory), $replacer);
+        $this->replaceSymbolsInDirectory($this->toRelativePath($directory), $replacer);
     }
 
     /**
