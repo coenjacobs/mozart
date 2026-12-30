@@ -30,7 +30,7 @@ class FilesAutoloadSorter
     }
 
     /**
-     * @param array<string, string[]> $targets Target paths in each package's declaration order.
+     * @param array<string, array<string, string>> $targets Destinations keyed by package and declaration.
      * @return string[]
      */
     public function sort(array $targets): array
@@ -45,10 +45,13 @@ class FilesAutoloadSorter
 
         $files = [];
         foreach (array_keys($weights) as $name) {
-            array_push($files, ...$targets[$name]);
+            // Aliases share a destination. Keep its first occurrence in load order.
+            foreach ($targets[$name] as $target) {
+                $files[$target] = true;
+            }
         }
 
-        return $files;
+        return array_keys($files);
     }
 
     private function weight(string $name): int

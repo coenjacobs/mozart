@@ -102,11 +102,22 @@ class OverlappingAutoloadFilesTest extends IntegrationTestCase
         $this->assertStringContainsString("function_exists('Acme\\Helpers\\two')", $namespaced);
         $this->assertStringContainsString('return \acme_one() + \ACME_FLAG;', $namespaced);
 
-        // Registration of overlapping files is separate from replacement (#415).
-        $this->assertSame('169', $this->runPhp(
-            'require "Acme/deps/autoload.php"; require "' . $dir . 'helpers.php"; ' .
-            'require "' . $dir . 'functions.php"; echo Acme\App\result();'
-        ));
+        $this->assertSame('169', $this->runPhp('require "Acme/deps/autoload.php"; echo Acme\App\result();'));
+    }
+
+    #[Test]
+    public function it_runs_a_declared_file_once_with_manual_includes_before_or_after_the_loader(): void
+    {
+        $this->install('example/lib', ['psr-4' => ['Lib\\' => 'src/'], 'files' => ['src/start.php']], [
+            'src/start.php' => 'echo "started";',
+        ]);
+        $this->bundle('Acme', 'example/lib');
+
+        $manual = 'require_once "Acme/deps/Lib/start.php";';
+        $loader = 'require "Acme/deps/autoload.php";';
+        $this->assertSame('started', $this->runPhp($loader . $loader));
+        $this->assertSame('started', $this->runPhp($manual . $loader));
+        $this->assertSame('started', $this->runPhp($loader . $manual));
     }
 
     #[Test]
@@ -120,7 +131,7 @@ class OverlappingAutoloadFilesTest extends IntegrationTestCase
                 CODE,
         ]);
         $this->bundle('Acme', 'example/lib');
-        $this->assertSame('one two', $this->runPhp("require 'Acme/classes/example/lib/boot.php';"));
+        $this->assertSame('one two', $this->runPhp("require 'Acme/deps/autoload.php';"));
     }
 
     #[Test]
@@ -142,7 +153,6 @@ class OverlappingAutoloadFilesTest extends IntegrationTestCase
         $this->bundle('Acme', 'example/app');
         $this->assertSame('Acme\Lib\Value', $this->runPhp(<<<'CODE'
             require 'Acme/deps/autoload.php';
-            require 'Acme/deps/start.php';
             if (function_exists('start')) { echo ' leaked'; }
             CODE));
     }
@@ -166,7 +176,7 @@ class OverlappingAutoloadFilesTest extends IntegrationTestCase
         foreach ([['Acme', 'Other'], ['Other', 'Acme']] as $order) {
             $script = '';
             foreach ($order as $prefix) {
-                $script .= "require '$prefix/deps/autoload.php'; require '$prefix/deps/Collections/helpers.php';";
+                $script .= "require '$prefix/deps/autoload.php';";
             }
             $script .= <<<'CODE'
                 echo get_class(Acme\Collections\Collection::make()), ' ', get_class(Other\Collections\Collection::make());
@@ -202,9 +212,7 @@ class OverlappingAutoloadFilesTest extends IntegrationTestCase
         $this->assertStringContainsString('function str_contains(', $code);
         $this->assertSame('acme_split_text other_split_text ready', $this->runPhp(<<<'CODE'
             require 'Acme/deps/autoload.php';
-            require 'Acme/deps/Polyfill/bootstrap.php';
             require 'Other/deps/autoload.php';
-            require 'Other/deps/Polyfill/bootstrap.php';
             echo acme_standalone();
             CODE));
     }

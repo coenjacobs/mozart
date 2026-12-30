@@ -168,6 +168,8 @@ class VendorCleanupTest extends IntegrationTestCase
         $this->assertSame(0, $this->runMozart());
         $this->assertFileExists('vendor-prefixed/Library/helpers.php');
         $this->assertFileExists('vendor-prefixed/example/library/init.php');
+        $this->assertFileDoesNotExist('vendor-prefixed/autoload.php');
+        $this->assertFileDoesNotExist('vendor-prefixed/composer/autoload_files.php');
         $this->assertDirectoryDoesNotExist('vendor/example/library');
     }
 

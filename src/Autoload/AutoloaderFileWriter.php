@@ -104,7 +104,7 @@ PHP;
             if (empty($GLOBALS['__composer_autoload_files'][$fileIdentifier])) {
                 $GLOBALS['__composer_autoload_files'][$fileIdentifier] = true;
 
-                require $file;
+                require_once $file;
             }
         }, null, null);
         foreach ($filesToLoad as $fileIdentifier => $file) {

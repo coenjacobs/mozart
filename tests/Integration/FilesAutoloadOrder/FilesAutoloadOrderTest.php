@@ -29,7 +29,11 @@ class FilesAutoloadOrderTest extends IntegrationTestCase
             'autoload' => ['files' => array_keys($files)],
         ]));
         foreach ($files as $path => $code) {
-            file_put_contents($dir . '/' . $path, '<?php ' . $code);
+            $file = $dir . '/' . $path;
+            if (!is_dir(dirname($file))) {
+                mkdir(dirname($file), 0777, true);
+            }
+            file_put_contents($file, '<?php ' . $code);
         }
     }
 
@@ -51,20 +55,35 @@ class FilesAutoloadOrderTest extends IntegrationTestCase
             'finish.php' => 'echo "finish";',
         ]);
         $this->installPackage('example/library', [], [
+            'src/functions.php' => 'function child_helper() { return "ready "; }',
+            'src/ignored.php' => 'echo "ignored ";',
+            'legacy/init.php' => 'echo "init ";',
             'setup.php' => 'echo "setup ";',
-            'functions.php' => 'function child_helper() { return "ready "; }',
+            'classes/start.php' => 'echo "start ";',
         ]);
+        $config = json_decode(file_get_contents('composer.json'));
+        $config->extra->mozart->override_autoload = ['example/library' => [
+            'psr-4' => ['Lib\\' => 'src/'],
+            'psr-0' => ['Legacy\\' => 'legacy/'],
+            'classmap' => ['classes/'],
+            'files' => ['classes/start.php', 'setup.php', 'legacy/init.php', 'src/functions.php', './setup.php'],
+        ]];
+        file_put_contents('composer.json', json_encode($config));
 
-        $this->assertSame('setup ready finish', $this->runLoader());
+        $this->assertSame('start setup init ready finish', $this->runLoader());
 
         $files = require 'vendor-prefixed/composer/autoload_files.php';
         require 'vendor-prefixed/composer/autoload_static.php';
         $class = 'Composer\\Autoload\\MozartStaticInit' . md5('Example\\Dependencies\\');
         $this->assertSame(array_map('realpath', $files), array_map('realpath', $class::$files));
-        $this->assertSame(
-            ['setup.php', 'functions.php', 'start.php', 'finish.php'],
-            array_map('basename', array_values($files))
-        );
+        $this->assertSame([
+            realpath('vendor-prefixed/example/library/start.php'),
+            realpath('vendor-prefixed/example/library/setup.php'),
+            realpath('vendor-prefixed/init.php'),
+            realpath('vendor-prefixed/Lib/functions.php'),
+            realpath('vendor-prefixed/example/app/start.php'),
+            realpath('vendor-prefixed/example/app/finish.php'),
+        ], array_map('realpath', array_values($files)));
     }
 
     #[Test]
