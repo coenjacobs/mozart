@@ -1,0 +1,12 @@
+{
+    "name": "example/project",
+    "require": {
+        "example/app": "*"
+    },
+    "extra": {
+        "mozart": {
+            "dep_namespace": "Example\\Dependencies",
+            "delete_vendor_directories": false
+        }
+    }
+}
