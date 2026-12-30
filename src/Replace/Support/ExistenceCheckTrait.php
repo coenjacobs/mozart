@@ -19,6 +19,8 @@ use PhpParser\Node\Scalar\String_;
  */
 trait ExistenceCheckTrait
 {
+    use DefineNameTrait;
+
     /**
      * Parse an existence-check function call and extract its parts.
      *
@@ -43,13 +45,18 @@ trait ExistenceCheckTrait
      *
      * @return array<int, array{argNode: String_, value: string, suffix: string}>
      */
-    protected function parseAllExistenceChecks(FuncCall $node): array
+    protected function parseAllExistenceChecks(FuncCall $node, ?string $functionName = null): array
     {
         if (!$node->name instanceof Name) {
             return [];
         }
 
-        $functionName = $node->name->toString();
+        $functionName ??= $node->name->toString();
+        if (strtolower($functionName) === 'define') {
+            $literal = $this->literalDefineName($node);
+            return $literal === null ? [] : [$this->extractValueAndSuffix($functionName, $literal)];
+        }
+
         $argIndices = $this->getExistenceCheckArgIndices($functionName);
         if ($argIndices === null) {
             return [];
@@ -57,11 +64,12 @@ trait ExistenceCheckTrait
 
         $results = [];
         foreach ($argIndices as $argIndex) {
-            if (count($node->args) <= $argIndex || !$node->args[$argIndex] instanceof Arg) {
+            $argument = $node->args[$argIndex] ?? null;
+            if (!$argument instanceof Arg) {
                 continue;
             }
 
-            $argValue = $node->args[$argIndex]->value;
+            $argValue = $argument->value;
             if (!$argValue instanceof String_) {
                 $parsed = $this->parseDoubleColonConcat($functionName, $argValue);
                 if ($parsed !== null) {
@@ -91,7 +99,6 @@ trait ExistenceCheckTrait
             'enum_exists'      => [0],
             'constant'         => [0],
             'defined'          => [0],
-            'define'           => [0],
             'method_exists'    => [0],
             'property_exists'  => [0],
             'is_callable'      => [0],

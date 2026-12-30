@@ -5,7 +5,9 @@ namespace CoenJacobs\Mozart\Replace\Namespace;
 use CoenJacobs\Mozart\Composer\Autoload\NamespaceAutoloader;
 use CoenJacobs\Mozart\Exceptions\FileOperationException;
 use CoenJacobs\Mozart\Replace\AbstractAutoloadReplacer;
+use CoenJacobs\Mozart\Replace\GlobalScope\PsrConstantCollector;
 use CoenJacobs\Mozart\Replace\Support\AstUtils;
+use PhpParser\NodeVisitor\NameResolver;
 
 /**
  * AST-based namespace replacer that properly handles PHP syntax.
@@ -25,7 +27,10 @@ class NamespaceReplacer extends AbstractAutoloadReplacer
 
     protected ?string $searchNamespace = null;
 
-    public function __construct(string $depNamespace = '')
+    /**
+     * Optionally collect global defines during the package's own namespace pass.
+     */
+    public function __construct(string $depNamespace = '', private ?PsrConstantCollector $collector = null)
     {
         $this->depNamespace = $depNamespace;
         $this->astUtils = new AstUtils();
@@ -79,6 +84,11 @@ class NamespaceReplacer extends AbstractAutoloadReplacer
         }
 
         $modifiedAst = $this->traverseAndModify($ast, $searchNamespace);
+
+        if ($this->collector !== null && preg_match('/define|const/i', $contents)) {
+            $resolver = new NameResolver(null, ['replaceNodes' => false]);
+            $this->astUtils->createSimpleTraverser($resolver, $this->collector)->traverse($modifiedAst);
+        }
 
         return $this->astUtils->printCode($modifiedAst);
     }

@@ -28,6 +28,12 @@ Used for packages with PSR-4 or PSR-0 autoloading. Adds a prefix to all namespac
 
 Entry point. Parses PHP code into an AST, creates a `PrefixVisitor` with the configured prefix and target namespace, traverses, and prints the result.
 
+### Global constants in PSR files
+
+Inside a namespace, PHP's built-in `define('PATTERN', ...)` still creates a global constant. Loading a second copy of the class can therefore trigger a warning even if neither package has a startup file. A declaration using `const PATTERN` belongs to the namespace and `define('Lib\PATTERN', ...)` goes through namespace replacement.
+
+During PSR-4 and PSR-0 replacement, `PsrConstantCollector` records literal names and namespace declarations. Wait until all files have been visited before resolving unqualified calls and fetches. A local `define()` function or a `const` in another file can take precedence over the global name. `NameVisitor` applies `constant_prefix` to the declaration, imports, guards and reads together. `ParentReplacer::replacePsrConstants()` covers PSR files the usual reference pass missed when the classmap directory is separate.
+
 ### PrefixVisitor
 
 The core AST visitor for namespace prefixing. Handles:
@@ -128,6 +134,7 @@ Handles string argument prefixing in PHP functions that accept fully-qualified n
 | `interface_exists()` | 0 | |
 | `trait_exists()` | 0 | |
 | `enum_exists()` | 0 | |
+| `define()` | 0 or `constant_name` | Literal constant name only |
 | `constant()` | 0 | Supports `::` syntax and concatenation |
 | `defined()` | 0 | Supports `::` syntax |
 | `method_exists()` | 0 | |
