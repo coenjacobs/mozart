@@ -55,7 +55,7 @@
         "phpstan/extension-installer": "^1.4",
         "dealerdirect/phpcodesniffer-composer-installer": "^1.0",
         "phpcompatibility/php-compatibility": "^10.1",
-        "phpmd/phpmd": "^2.15",
+        "phpmd/phpmd": "^3.0",
         "niels-de-blaauw/php-doc-check": "^0.4.0"
     },
     "scripts": {
@@ -83,7 +83,7 @@
             "./vendor/bin/phpstan analyse -c phpstan.neon.dist --memory-limit=2G"
         ],
         "test:phpmd": [
-            "./vendor/bin/phpmd src ansi phpmd.xml.dist"
+            "./vendor/bin/phpmd analyze src --format ansi --ruleset phpmd.xml.dist --no-progress"
         ],
         "test:docs": [
             "./vendor/bin/php-doc-check src"

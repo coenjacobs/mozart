@@ -2,16 +2,18 @@
 # CI testing overrides this with build args to test multiple versions
 # Update this to latest PHP version when making a new Mozart release
 ARG PHP_VERSION=8.5
-FROM composer:2.7.9 AS composer
+FROM composer:2.11.4 AS composer
 FROM php:${PHP_VERSION}-cli-alpine AS base
 
-# Builder stage: for CI testing (no Xdebug, faster builds)
-FROM base AS builder
+FROM base AS source
 RUN apk update && apk add git
 COPY ./docker/php/error_reporting.ini /usr/local/etc/php/conf.d/error_reporting.ini
 COPY --from=composer /usr/bin/composer /usr/bin/composer
 COPY ./ /mozart/
 WORKDIR /mozart/
+
+# Builder stage: for CI testing (no Xdebug, faster builds)
+FROM source AS builder
 RUN composer install
 
 # Develop stage: extends builder with Xdebug for local development
@@ -22,8 +24,8 @@ RUN apk add --no-cache $PHPIZE_DEPS \
     && docker-php-ext-enable xdebug
 COPY ./docker/php/xdebug.ini /usr/local/etc/php/conf.d/docker-php-ext-xdebug.ini
 
-FROM builder AS packager
-RUN rm -rf vendor
+# Keep 64-bit-only development tools out of arm/v7 builds.
+FROM source AS packager
 RUN composer install --no-dev -o
 
 FROM base AS application

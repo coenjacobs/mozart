@@ -120,6 +120,11 @@ class Mozart
         return trim($dir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
     }
 
+    /**
+     * Check whether processed vendor directories should be deleted.
+     *
+     * @SuppressWarnings(PHPMD.BooleanGetMethodName)
+     */
     public function getDeleteVendorDirectories(): bool
     {
         return $this->deleteVendorDirs;
