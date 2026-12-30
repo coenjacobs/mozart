@@ -170,3 +170,4 @@ Several GitHub issues have dedicated regression tests to prevent recurrence:
 | #397 | `Unit/PackageFinderTest` + `Unit/MoverTest` + `Unit/Replace/ParentReplacerTest` + `Integration/CircularDependency` | Infinite recursion when installed packages depend on each other (dependency loading and every recursive tree walker) |
 | #413 | `Integration/VendorCleanup` | Deleting original packages when any declared `autoload.files` entry was skipped |
 | #427 | `Integration/FilesAutoloadOrder` | Running startup files before their dependencies, unstable ordering across discovery orders, or disagreement between the static and standalone files maps |
+| #428 | `Integration/DeclaredFileCollision` | Losing declared startup files to another copy at the same normalized destination or to generated autoloader cleanup and writes |

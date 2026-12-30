@@ -2,6 +2,7 @@
 
 namespace CoenJacobs\Mozart;
 
+use CoenJacobs\Mozart\Autoload\DeclaredFileGuard;
 use CoenJacobs\Mozart\Autoload\FilesAutoloadSorter;
 use CoenJacobs\Mozart\Composer\Autoload\Autoloader;
 use CoenJacobs\Mozart\Config\Classmap;
@@ -24,6 +25,8 @@ class Mover
     /** @var array<string, string> Project-relative destinations keyed by source real path. */
     protected array $movedFiles = [];
 
+    private DeclaredFileGuard $declaredFiles;
+
     /** @var array<string, array<string, string>> Copied declarations by package and normalized source path. */
     private array $declaredFileTargets = [];
 
@@ -34,6 +37,7 @@ class Mover
     {
         $this->config = $config;
         $this->files = new FilesHandler($config);
+        $this->declaredFiles = new DeclaredFileGuard($config);
     }
 
     /**
@@ -125,6 +129,13 @@ class Mover
      */
     public function movePackages($packages): void
     {
+        // PSR and classmap loaders can overwrite a declaration before the Files loader runs.
+        foreach ($packages as $package) {
+            if ($this->shouldPackageBeMoved($package)) {
+                $this->declaredFiles->indexPackage($package);
+            }
+        }
+
         foreach ($packages as $package) {
             $this->movePackage($package);
         }
@@ -161,11 +172,9 @@ class Mover
     private function resolveDeclaredFiles(Files $autoloader): void
     {
         $package = $autoloader->getPackage();
-        $sourceDir = $this->config->getWorkingDir() . 'vendor/' . $package->getDirectoryName() . '/';
 
         // Files runs last, so PSR and classmap copies count towards the same declarations.
-        foreach ($autoloader->getDeclaredFiles() as $file) {
-            $path = realpath($sourceDir . $file);
+        foreach ($this->declaredFiles->declaredFilePaths($autoloader) as $file => $path) {
             if ($path !== false && isset($this->movedFiles[$path])) {
                 $this->declaredFileTargets[$package->getName()][$file] = $this->movedFiles[$path];
                 continue;
@@ -201,7 +210,9 @@ class Mover
         }
 
         $targetFile = $autoloader->getTargetFilePath($file);
+        $destination = $this->declaredFiles->checkDestination($path, $targetFile);
         $this->copyFile($file, $targetFile);
+        $this->declaredFiles->recordCopy($path, $destination);
         $this->movedFiles[$path] = $targetFile;
 
         if ($autoloader instanceof Files) {
