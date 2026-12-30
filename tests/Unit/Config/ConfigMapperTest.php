@@ -54,6 +54,19 @@ class ConfigMapperTest extends TestCase
     }
 
     #[Test]
+    public function it_maps_explicit_constant_and_functions_prefixes_from_json_config(): void
+    {
+        $result = $this->loader->fromString(json_encode([
+            'classmap_prefix' => 'Test_',
+            'constant_prefix' => 'CUSTOM_CONSTANT_',
+            'functions_prefix' => 'custom_function_',
+        ]), Mozart::class);
+
+        $this->assertSame('CUSTOM_CONSTANT_', $result->getConstantPrefix());
+        $this->assertSame('custom_function_', $result->getFunctionsPrefix());
+    }
+
+    #[Test]
     public function it_maps_generate_autoloader_from_json_config(): void
     {
         $result = $this->loader->fromString(json_encode([
