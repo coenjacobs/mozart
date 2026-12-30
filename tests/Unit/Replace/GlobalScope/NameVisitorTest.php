@@ -758,6 +758,19 @@ class NameVisitorTest extends TestCase
     }
 
     #[Test]
+    public function it_preserves_fully_qualified_function_and_constant_references(): void
+    {
+        $result = $this->processCodeWithMaps(
+            '\my_func(\MY_CONST);',
+            [],
+            ['MY_CONST' => 'MOZART_MY_CONST'],
+            ['my_func' => 'mozart_my_func']
+        );
+
+        $this->assertSame('\mozart_my_func(\MOZART_MY_CONST);', $result);
+    }
+
+    #[Test]
     public function it_replaces_function_call_from_function_map(): void
     {
         $code = 'my_helper();';
