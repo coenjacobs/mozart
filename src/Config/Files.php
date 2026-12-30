@@ -2,6 +2,7 @@
 
 namespace CoenJacobs\Mozart\Config;
 
+use CoenJacobs\Mozart\Autoload\PathHelper;
 use CoenJacobs\Mozart\Composer\Autoload\AbstractAutoloader;
 use CoenJacobs\Mozart\Composer\Autoload\NamespaceAutoloader;
 use CoenJacobs\Mozart\Exceptions\ConfigurationException;
@@ -25,11 +26,12 @@ class Files extends AbstractAutoloader
      */
     public function processConfig($autoloadConfig): void
     {
-        $this->files = (array) $autoloadConfig;
+        $pathHelper = new PathHelper();
+        $this->files = array_map($pathHelper->normalizePackagePath(...), (array) $autoloadConfig);
     }
 
     /**
-     * @return string[] All declared paths, including files covered by PSR autoloaders.
+     * @return string[] All normalized declarations, including files covered by PSR autoloaders.
      */
     public function getDeclaredFiles(): array
     {
@@ -63,13 +65,12 @@ class Files extends AbstractAutoloader
             $sourcePath = $fileHandler->getConfig()->getWorkingDir() . 'vendor'
                 . DIRECTORY_SEPARATOR . $this->getPackage()->getDirectoryName();
 
-            $expectedPath = str_replace('\\', '/', $file);
-            $files = $fileHandler->getFile($sourcePath, basename($expectedPath));
+            $files = $fileHandler->getFile($sourcePath, basename($file));
 
             foreach ($files as $foundFile) {
                 // Finder already knows the package-relative path, even when realpath() changes the prefix.
                 $relativePath = str_replace('\\', '/', $foundFile->getRelativePathname());
-                if ($relativePath !== $expectedPath) {
+                if ($relativePath !== $file) {
                     continue;
                 }
 
@@ -95,9 +96,7 @@ class Files extends AbstractAutoloader
             if ($autoloader instanceof NamespaceAutoloader) {
                 foreach ($autoloader->paths as $psrPath) {
                     $psrPath = rtrim($psrPath, '/');
-                    $normalizedFilePath = str_replace(DIRECTORY_SEPARATOR, '/', $filePath);
-
-                    if (str_starts_with($normalizedFilePath, $psrPath . '/') || $normalizedFilePath === $psrPath) {
+                    if (str_starts_with($filePath, $psrPath . '/') || $filePath === $psrPath) {
                         return true;
                     }
                 }

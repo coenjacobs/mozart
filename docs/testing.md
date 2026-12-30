@@ -158,6 +158,7 @@ Several GitHub issues have dedicated regression tests to prevent recurrence:
 | #241 | `Unit/Config/ClassmapTest` + `Integration/ClassmapDirectory` | Classmap directories copying files into a nested `vendor/` where prefixing skips them |
 | #355 | `Unit/Composer/InstalledPackageDependencyGraphTest` + `Integration/SharedDependencyPreservation` | Shared processed dependencies being deleted from `vendor/` even though non-processed installed packages still require them |
 | #413 | `Unit/Autoload/FilesAutoloaderTargetFileTest` | Skipping declared files when Windows separators or a non-canonical package path change the absolute path, or matching an undeclared file with the same basename |
+| #425 | `Unit/Autoload/FilesAutoloaderTargetFileTest` + `Integration/VendorCleanup` | Equivalent `autoload.files` paths failing discovery, PSR overlap checks or vendor cleanup |
 | #394 | `Unit/Replace/Issues/Issue394Test` | Heredoc and nowdoc value changes with unusual line endings and closing labels that fail to parse before PHP 7.3 |
 | #397 | `Unit/PackageFinderTest` + `Unit/MoverTest` + `Unit/Replace/ParentReplacerTest` + `Integration/CircularDependency` | Infinite recursion when installed packages depend on each other (dependency loading and every recursive tree walker) |
 | #413 | `Integration/VendorCleanup` | Deleting original packages when any declared `autoload.files` entry was skipped |

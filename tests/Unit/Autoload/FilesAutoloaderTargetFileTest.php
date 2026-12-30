@@ -86,6 +86,41 @@ class FilesAutoloaderTargetFileTest extends TestCase
         $this->assertSame([realpath($packageDir . '/src/helpers.php')], array_keys($files));
     }
 
+    public static function psrOverlaps(): array
+    {
+        return [
+            'PSR-4 directory' => ['psr-4', 'src/', 'src/f.php', true],
+            'PSR-0 nested file' => ['psr-0', 'src', '.\\src//utils/deep\\f.php', true],
+            'mixed PSR separators' => ['psr-4', './src\\utils//', 'src/utils/deep/f.php', true],
+            'sibling directory' => ['psr-4', 'src/', './src_extra\\f.php', false],
+            'no namespace autoloader' => [null, '', './src//f.php', false],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('psrOverlaps')]
+    public function it_skips_only_files_within_a_psr_directory(
+        ?string $type,
+        string $directory,
+        string $entry,
+        bool $overlaps
+    ): void {
+        $autoload = ['files' => [$entry]];
+        if ($type !== null) {
+            $autoload[$type] = ['Acme\\' => $directory];
+        }
+        $package = new Package();
+        $package->name = 'acme/pkg';
+        $package->setAutoload((object) $autoload);
+        $loaders = $package->getAutoloaders();
+        $files = end($loaders);
+
+        $handler = $this->createMock(FilesHandler::class);
+        $handler->expects($overlaps ? $this->never() : $this->once())
+            ->method('getFile')->willReturn(new \ArrayIterator());
+        $files->getFiles($handler);
+    }
+
     /**
      * Recursively remove a directory and its contents.
      */
