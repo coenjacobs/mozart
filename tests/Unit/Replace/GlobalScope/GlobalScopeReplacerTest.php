@@ -231,7 +231,9 @@ class GlobalScopeReplacerTest extends TestCase
     {
         $contents = '<?php const MY_CONST = 1;';
         $replacer = new GlobalScopeReplacer('', null, 'MOZART_');
-        $replacer->replace($contents);
+        $result = $replacer->replace($contents);
+
+        $this->assertStringContainsString('const MOZART_MY_CONST = 1;', $result);
 
         $replaced = $replacer->getReplacedConstants();
         $this->assertArrayHasKey('MY_CONST', $replaced);
@@ -243,7 +245,10 @@ class GlobalScopeReplacerTest extends TestCase
     {
         $contents = '<?php const PHP_INT_MAX = 999; const MY_CONST = 1;';
         $replacer = new GlobalScopeReplacer('', null, 'MOZART_');
-        $replacer->replace($contents);
+        $result = $replacer->replace($contents);
+
+        $this->assertStringContainsString('const PHP_INT_MAX = 999;', $result);
+        $this->assertStringContainsString('const MOZART_MY_CONST = 1;', $result);
 
         $replaced = $replacer->getReplacedConstants();
         $this->assertArrayNotHasKey('PHP_INT_MAX', $replaced);
@@ -258,7 +263,9 @@ class GlobalScopeReplacerTest extends TestCase
     {
         $contents = '<?php function my_helper() { return true; }';
         $replacer = new GlobalScopeReplacer('', null, '', 'mozart_');
-        $replacer->replace($contents);
+        $result = $replacer->replace($contents);
+
+        $this->assertStringContainsString('function mozart_my_helper()', $result);
 
         $replaced = $replacer->getReplacedFunctions();
         $this->assertArrayHasKey('my_helper', $replaced);
@@ -270,7 +277,10 @@ class GlobalScopeReplacerTest extends TestCase
     {
         $contents = '<?php function array_map() {} function my_helper() {}';
         $replacer = new GlobalScopeReplacer('', null, '', 'mozart_');
-        $replacer->replace($contents);
+        $result = $replacer->replace($contents);
+
+        $this->assertStringContainsString('function array_map()', $result);
+        $this->assertStringContainsString('function mozart_my_helper()', $result);
 
         $replaced = $replacer->getReplacedFunctions();
         $this->assertArrayNotHasKey('array_map', $replaced);
