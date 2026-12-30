@@ -30,9 +30,6 @@ class Mover
     /** @var array<string, array<string, string>> Copied declarations by package and normalized source path. */
     private array $declaredFileTargets = [];
 
-    /** @var array<string, string[]> Eager-load targets grouped by package name. */
-    protected array $fileTargets = [];
-
     public function __construct(Mozart $config)
     {
         $this->config = $config;
@@ -214,10 +211,6 @@ class Mover
         $this->copyFile($file, $targetFile);
         $this->declaredFiles->recordCopy($path, $destination);
         $this->movedFiles[$path] = $targetFile;
-
-        if ($autoloader instanceof Files) {
-            $this->fileTargets[$autoloader->getPackage()->getName()][] = $targetFile;
-        }
     }
 
     private function copyFile(SplFileInfo $file, string $targetFile): void
@@ -239,16 +232,13 @@ class Mover
     }
 
     /**
-     * Get target paths of files moved from Files autoloaders.
-     *
-     * These files need eager loading (require_once) because they may define
-     * functions or execute initialization code that can't be autoloaded.
+     * Get each copied autoload.files destination once in dependency and declaration order.
      *
      * @return array<string>
      */
     public function getFilesAutoloaderTargets(): array
     {
-        return (new FilesAutoloadSorter($this->movedPackages))->sort($this->fileTargets);
+        return (new FilesAutoloadSorter($this->movedPackages))->sort($this->declaredFileTargets);
     }
 
     /**

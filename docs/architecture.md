@@ -24,7 +24,8 @@ bin/mozart  →  Console\Application  →  Console\Commands\Compose  →  Comman
 4. Move files      - Copy package files to dep_directory / classmap_directory
 5. Replace         - Rewrite namespaces and class names in copied files
 6. Cross-replace   - Update parent packages with child package renames
-7. Cleanup         - Delete original vendor directories (if configured)
+7. Generate        - Write the autoloader for prefixed dependencies (if configured)
+8. Cleanup         - Delete original vendor directories (if configured)
 ```
 
 **Package filtering** happens in step 2. If the `packages` config lists specific slugs, only those (plus their dependencies) are resolved. If `packages` is empty, all `require` dependencies from the root `composer.json` are loaded.
@@ -34,12 +35,18 @@ In code:
 ```php
 $mover->deleteTargetDirs($packages);
 $mover->movePackages($packages);
+$replacer = new Replacer($config, $builtInSymbols, $mover->getDeclaredFileTargets());
 $replacer->replacePackages($packages);
 
 $parentReplacer = new ParentReplacer($config, $replacer);
 $parentReplacer->setReplacedClasses($replacer->getReplacedClasses());
 $parentReplacer->replaceParentInTree($packages);
 $parentReplacer->replaceParentClassesInDirectory($config->getClassmapDirectory());
+
+if ($config->getGenerateAutoloader()) {
+    $generator = new AutoloaderGenerator($config);
+    $generator->generate($mover->getFilesAutoloaderTargets());
+}
 
 if ($config->getDeleteVendorDirectories()) {
     $processedPackages = array_values(array_unique(array_map(function (Package $package): string {
@@ -136,7 +143,7 @@ The `Mover` class handles all file operations: preparing target directories, cop
 
 A successful copy can still be overwritten before the Files autoloader runs (issue #428). `DeclaredFileGuard` indexes declared sources before movement and compares destinations using Flysystem's path normalization. If two different sources target the same path and either is declared, Mozart stops before the second copy. When generation is enabled, declared files also cannot occupy `dep_directory/autoload.php` or the `composer/` tree that the generator removes and rebuilds.
 
-`Mover::getDeclaredFileTargets()` maps each package's normalized `autoload.files` entries to those destinations in both cleanup modes. For example, PHP-DI's PSR-4 mapping places `src/functions.php` at `DI/functions.php` under `dep_directory`. Recomputing the path with the Files autoloader would add an extra `src/`. The generated loader still uses `getFilesAutoloaderTargets()`, which only includes files copied by the Files autoloader.
+`Mover::getDeclaredFileTargets()` maps each package's normalized `autoload.files` entries to those destinations in both cleanup modes. For example, PHP-DI's PSR-4 mapping places `src/functions.php` at `DI/functions.php` under `dep_directory`. Recomputing the path with the Files autoloader would add an extra `src/`. Replacement uses this map directly. For generation, `getFilesAutoloaderTargets()` sorts the same map by dependency order and keeps the first occurrence of each destination (issue #415).
 
 ### Vendor cleanup
 

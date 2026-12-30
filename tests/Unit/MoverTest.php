@@ -211,7 +211,7 @@ class MoverTest extends TestCase
     #[Test]
     #[TestWith([true])]
     #[TestWith([false])]
-    public function it_resolves_declarations_to_the_first_copy_without_changing_eager_loads(bool $cleanup): void
+    public function it_registers_each_first_copy_once_in_dependency_and_declaration_order(bool $cleanup): void
     {
         $this->config->setDeleteVendorDirectories($cleanup);
         $this->installPackage('example/app', ['files' => ['start.php']], ['start.php' => '<?php']);
@@ -221,7 +221,7 @@ class MoverTest extends TestCase
             'classmap' => ['src/', 'classes/'],
             'files' => [
                 './src\\functions.php', 'setup.php', 'legacy/Legacy/init.php',
-                'classes/sub/helpers.php', 'lib/functions.php', 'setup.php',
+                'classes/sub/helpers.php', 'lib/functions.php', 'setup.php', 'src/../src/functions.php',
             ],
         ], [
             'src/functions.php' => '<?php namespace DI;',
@@ -248,11 +248,9 @@ class MoverTest extends TestCase
         $start = $this->targetPath($classes . 'example/app/start.php');
         $this->assertSame([
             'example/app' => ['start.php' => $start],
-            'example/lib' => $targets,
+            'example/lib' => $targets + ['src/../src/functions.php' => $targets['src/functions.php']],
         ], $mover->getDeclaredFileTargets());
-        $this->assertSame([
-            $targets['setup.php'], $targets['lib/functions.php'], $start,
-        ], $mover->getFilesAutoloaderTargets());
+        $this->assertSame([...array_values($targets), $start], $mover->getFilesAutoloaderTargets());
 
         $root = $this->config->getWorkingDir();
         foreach ($targets as $source => $target) {
@@ -278,10 +276,9 @@ class MoverTest extends TestCase
         $mover = new Mover($this->config);
         $mover->movePackages($this->loadPackages(['example/lib', 'example/excluded']));
 
-        $this->assertSame([
-            'example/lib' => ['src/init.php' => $this->targetPath($this->config->getDepDirectory() . 'Lib/init.php')],
-        ], $mover->getDeclaredFileTargets());
-        $this->assertSame([], $mover->getFilesAutoloaderTargets());
+        $target = $this->targetPath($this->config->getDepDirectory() . 'Lib/init.php');
+        $this->assertSame(['example/lib' => ['src/init.php' => $target]], $mover->getDeclaredFileTargets());
+        $this->assertSame([$target], $mover->getFilesAutoloaderTargets());
     }
 
     #[Test]

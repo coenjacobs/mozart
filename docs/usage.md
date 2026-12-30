@@ -29,9 +29,11 @@ require_once __DIR__ . '/vendor-prefixed/autoload.php';
 
 If you customize `dep_directory`, update the path accordingly. This generated autoloader handles the prefixed PSR-4, classmap, and `files` entries for your bundled dependencies, so you do not need to mirror those directories in your project's own `composer.json`.
 
+The generated loader also runs startup files inside PSR or classmap directories. For example, PHP-DI's prefixed `autowire()` and `create()` are available as soon as the loader returns. You can remove a manual `require_once` of the copied `DI/functions.php`. Keeping it before or after the loader won't run that file twice. Remove any plain `require` or `include` after the loader, since it can repeat initialization or redeclare functions.
+
 ## Manual Composer autoload integration
 
-If you disable `generate_autoloader`, fall back to wiring the output directories into your project's `composer.json`:
+If you disable `generate_autoloader`, you need to load copied startup files yourself. Wire the output directories into your project's `composer.json` for class loading:
 
 ```json
 {

@@ -6,17 +6,57 @@ namespace CoenJacobs\Mozart\Tests\Integration\PhpDiPackage;
 
 use CoenJacobs\Mozart\Tests\Support\IntegrationTestCase;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * Integration tests for php-di/php-di package processing.
  *
- * Tests the scenario where psr/container is excluded from Mozart processing,
- * which is a common real-world pattern.
+ * Covers a self-contained bundle and projects that exclude psr/container.
  *
  * @see https://github.com/coenjacobs/mozart/issues/177
+ * @see https://github.com/coenjacobs/mozart/issues/415
  */
 class PhpDiPackageTest extends IntegrationTestCase
 {
+    #[Test]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function it_loads_php_di_helpers_from_the_psr_copy_with_only_the_generated_loader(bool $cleanup): void
+    {
+        $this->copyFixtures();
+        $this->runComposerInstall();
+        $config = json_decode(file_get_contents('composer.json'));
+        $config->extra->mozart->excluded_packages = [];
+        $config->extra->mozart->delete_vendor_directories = $cleanup;
+        file_put_contents('composer.json', json_encode($config));
+
+        $this->assertSame(0, $this->runMozart());
+        $this->assertSame(!$cleanup, is_dir('vendor/php-di/php-di'));
+        $this->assertFileExists('src/dependencies/DI/functions.php');
+        $this->assertFileDoesNotExist('src/dependencies/DI/src/functions.php');
+
+        $script = <<<'PHP'
+            use Mozart\TestProject\Dependencies\DI;
+
+            require 'src/dependencies/autoload.php';
+            require 'src/dependencies/autoload.php';
+            $builder = new DI\ContainerBuilder();
+            $builder->addDefinitions([
+                'auto' => DI\autowire(stdClass::class),
+                'create' => DI\create(stdClass::class),
+            ]);
+            $container = $builder->build();
+            echo get_class($container->get('auto')), ' ', get_class($container->get('create'));
+            PHP;
+        exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script) . ' 2>&1', $output, $status);
+        $this->assertSame(0, $status, implode("\n", $output));
+        $this->assertSame(['stdClass stdClass'], $output);
+
+        $files = require 'src/dependencies/composer/autoload_files.php';
+        $helper = realpath('src/dependencies/DI/functions.php');
+        $this->assertCount(1, array_keys(array_map('realpath', $files), $helper, true));
+    }
+
     /**
      * Verifies that Mozart successfully processes the php-di/php-di package
      * and creates the expected dependency directories.
