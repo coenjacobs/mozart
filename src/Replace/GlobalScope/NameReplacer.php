@@ -5,6 +5,7 @@ namespace CoenJacobs\Mozart\Replace\GlobalScope;
 use CoenJacobs\Mozart\Exceptions\FileOperationException;
 use CoenJacobs\Mozart\Replace\StringReplacer;
 use CoenJacobs\Mozart\Replace\Support\AstUtils;
+use PhpParser\NodeVisitor\NameResolver;
 
 /**
  * Replaces global-scope names (classes, constants, functions) in PHP code.
@@ -39,12 +40,24 @@ class NameReplacer implements StringReplacer
      * @param array<string,string> $constantMap Map of original => prefixed constant names
      * @param array<string,string> $functionMap Map of original => prefixed function names
      */
-    public function __construct(array $classMap, array $constantMap = [], array $functionMap = [])
-    {
+    public function __construct(
+        array $classMap,
+        array $constantMap = [],
+        array $functionMap = [],
+        private ?PsrConstantCollector $psrConstants = null
+    ) {
         $this->classMap = $classMap;
         $this->constantMap = $constantMap;
         $this->functionMap = $functionMap;
         $this->astUtils = new AstUtils();
+    }
+
+    /**
+     * Check for work before scanning a directory or parsing a file.
+     */
+    public function hasReplacements(): bool
+    {
+        return !empty($this->classMap) || !empty($this->constantMap) || !empty($this->functionMap);
     }
 
     /**
@@ -55,7 +68,7 @@ class NameReplacer implements StringReplacer
      */
     public function replace(string $contents): string
     {
-        if (empty($contents) || (empty($this->classMap) && empty($this->constantMap) && empty($this->functionMap))) {
+        if (empty($contents) || !$this->hasReplacements()) {
             return $contents;
         }
 
@@ -66,8 +79,10 @@ class NameReplacer implements StringReplacer
             throw new FileOperationException("Failed to parse PHP code: {$error}");
         }
 
-        $visitor = new NameVisitor($this->classMap, $this->constantMap, $this->functionMap);
-        $traverser = $this->astUtils->createTraverser($visitor);
+        $visitor = new NameVisitor($this->classMap, $this->constantMap, $this->functionMap, $this->psrConstants);
+        $traverser = $this->psrConstants !== null && $this->constantMap
+            ? $this->astUtils->createTraverser($visitor, new NameResolver(null, ['replaceNodes' => false]))
+            : $this->astUtils->createTraverser($visitor);
         $modifiedAst = $traverser->traverse($ast);
 
         return $this->astUtils->printCode($modifiedAst);

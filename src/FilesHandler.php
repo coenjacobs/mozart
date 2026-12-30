@@ -45,6 +45,18 @@ class FilesHandler
         }
     }
 
+    /**
+     * Replacement skips unreadable files in both passes.
+     */
+    public function tryReadFile(string $path): ?string
+    {
+        try {
+            return $this->readFile($path);
+        } catch (FileOperationException) {
+            return null;
+        }
+    }
+
     public function getConfig(): Mozart
     {
         return $this->config;

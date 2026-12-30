@@ -85,13 +85,31 @@ class ParentReplacer
     }
 
     /**
+     * PSR-only packages may have neither files entries nor a shared classmap directory.
+     * Apply just the PSR constants to copies not already visited by the complete maps.
+     */
+    public function replacePsrConstants(): void
+    {
+        $collector = $this->replacer->psrConstants;
+        $constants = $collector->replacements();
+        if (!$constants) {
+            return;
+        }
+
+        $replacer = new NameReplacer([], $constants, [], $collector);
+        foreach ($this->replacer->getPsrFiles() as $file) {
+            $this->replaceParentClassesInFile($file, $replacer);
+        }
+    }
+
+    /**
      * Replace pass-2 global-scope symbols across all PHP files in a directory.
      */
     private function replaceParentClassesWithReplacerInDirectory(string $directory, NameReplacer $replacer): void
     {
         $directory = trim($directory, '/');
 
-        if (!$this->hasGlobalSymbolReplacements() || !is_dir($directory)) {
+        if (!$replacer->hasReplacements() || !is_dir($directory)) {
             return;
         }
 
@@ -150,10 +168,8 @@ class ParentReplacer
             return;
         }
 
-        try {
-            $contents = $this->files->readFile($targetFile);
-        } catch (\CoenJacobs\Mozart\Exceptions\FileOperationException) {
-            // Skip files that cannot be read
+        $contents = $this->files->tryReadFile($targetFile);
+        if ($contents === null) {
             return;
         }
 
@@ -232,18 +248,9 @@ class ParentReplacer
         return new NameReplacer(
             $this->replacedClasses,
             $this->replacedConstants,
-            $this->replacedFunctions
+            $this->replacedFunctions,
+            $this->replacer->psrConstants
         );
-    }
-
-    /**
-     * Check whether any global symbol replacements are available.
-     */
-    private function hasGlobalSymbolReplacements(): bool
-    {
-        return !empty($this->replacedClasses)
-            || !empty($this->replacedConstants)
-            || !empty($this->replacedFunctions);
     }
 
     /**

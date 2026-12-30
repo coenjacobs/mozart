@@ -10,6 +10,7 @@ use CoenJacobs\Mozart\Config\Package;
 use CoenJacobs\Mozart\FilesHandler;
 use CoenJacobs\Mozart\PhpSymbols\BuiltInSymbolsInterface;
 use CoenJacobs\Mozart\Replace\GlobalScope\GlobalScopeReplacer;
+use CoenJacobs\Mozart\Replace\GlobalScope\PsrConstantCollector;
 use CoenJacobs\Mozart\Replace\Namespace\NamespaceReplacer;
 
 class Replacer
@@ -34,6 +35,11 @@ class Replacer
 
     public readonly FilesAutoloaderTargets $fileTargets;
 
+    public readonly PsrConstantCollector $psrConstants;
+
+    /** @var array<string, true> */
+    private array $psrFiles = [];
+
     /** @var array<string, true> Destinations already visited by the global declaration pass. */
     private array $renamedFiles = [];
 
@@ -48,6 +54,7 @@ class Replacer
         $this->config         = $config;
         $this->files          = new FilesHandler($config);
         $this->builtInSymbols = $builtInSymbols;
+        $this->psrConstants   = new PsrConstantCollector($config->getConstantPrefix(), $builtInSymbols);
         $this->fileTargets    = new FilesAutoloaderTargets($this->files, $declaredFileTargets);
     }
 
@@ -101,12 +108,7 @@ class Replacer
             return;
         }
 
-        try {
-            $contents = $this->files->readFile($targetFile);
-        } catch (\CoenJacobs\Mozart\Exceptions\FileOperationException) {
-            // Skip files that cannot be read
-            return;
-        }
+        $contents = $this->files->tryReadFile($targetFile);
 
         if (empty($contents)) {
             return;
@@ -169,7 +171,7 @@ class Replacer
         $directory = $autoloader instanceof NamespaceAutoloader
             ? $this->config->getDepDirectory() . str_replace('\\', DIRECTORY_SEPARATOR, $autoloader->getNamespace())
             : $this->config->getClassmapDirectory() . $package->getDirectoryName();
-        $this->replaceInDirectory($autoloader, $this->config->getWorkingDir() . $directory);
+        $this->replaceInDirectory($autoloader, $this->config->getWorkingDir() . $directory, $this->psrConstants);
     }
 
     /**
@@ -195,10 +197,20 @@ class Replacer
     /**
      * Replace namespace references or global declarations in the PHP files within a directory.
      */
-    public function replaceInDirectory(Autoloader $autoloader, string $directory): void
-    {
+    public function replaceInDirectory(
+        Autoloader $autoloader,
+        string $directory,
+        ?PsrConstantCollector $collector = null
+    ): void {
         if (!is_dir($directory)) {
             return;
+        }
+
+        // Only collect declarations on the package's own pass, never during parent propagation.
+        $namespaceReplacer = null;
+        if ($collector !== null && $autoloader instanceof NamespaceAutoloader) {
+            $namespaceReplacer = new NamespaceReplacer($this->config->getDependencyNamespace(), $collector);
+            $namespaceReplacer->setAutoloader($autoloader);
         }
 
         $files = $this->files->getFilesFromPath($directory);
@@ -206,9 +218,17 @@ class Replacer
         foreach ($files as $file) {
             $targetFile = $file->getPathName();
 
-            if (str_ends_with($targetFile, '.php')) {
-                $this->replaceInFile($targetFile, $autoloader);
+            if (!str_ends_with($targetFile, '.php')) {
+                continue;
             }
+
+            if ($namespaceReplacer !== null) {
+                $this->psrFiles[$targetFile] = true;
+                $this->replaceWith($targetFile, $namespaceReplacer);
+                continue;
+            }
+
+            $this->replaceInFile($targetFile, $autoloader);
         }
     }
 
@@ -225,7 +245,15 @@ class Replacer
      */
     public function getReplacedConstants(): array
     {
-        return $this->replacedConstants;
+        return $this->replacedConstants + $this->psrConstants->replacements();
+    }
+
+    /**
+     * @return string[] PSR destinations that may still need constant replacement.
+     */
+    public function getPsrFiles(): array
+    {
+        return array_keys($this->psrFiles);
     }
 
     /**

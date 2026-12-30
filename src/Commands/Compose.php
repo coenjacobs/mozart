@@ -82,6 +82,7 @@ class Compose
         $parentReplacer->setReplacedFunctions($replacer->getReplacedFunctions());
         $parentReplacer->replaceParentInTree($packages);
         $parentReplacer->replaceParentClassesInDirectory($config->getClassmapDirectory());
+        $parentReplacer->replacePsrConstants();
 
         if ($config->getGenerateAutoloader()) {
             $generator = new AutoloaderGenerator($config);

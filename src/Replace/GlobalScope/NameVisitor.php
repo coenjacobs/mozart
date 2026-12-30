@@ -8,6 +8,7 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Name;
+use PhpParser\Node\Stmt\Use_;
 use PhpParser\NodeVisitorAbstract;
 
 /**
@@ -67,13 +68,35 @@ class NameVisitor extends NodeVisitorAbstract
      * @param array<string,string> $constantMap Map of original => prefixed constant names
      * @param array<string,string> $functionMap Map of original => prefixed function names
      */
-    public function __construct(array $classMap, array $constantMap = [], array $functionMap = [])
-    {
+    public function __construct(
+        array $classMap,
+        array $constantMap = [],
+        array $functionMap = [],
+        private ?PsrConstantCollector $psrConstants = null
+    ) {
         $this->classMap = $classMap;
         $this->classMapLower = array_change_key_case($classMap, CASE_LOWER);
         $this->constantMap = $constantMap;
         $this->functionMap = $functionMap;
         $this->functionMapLower = array_change_key_case($functionMap, CASE_LOWER);
+    }
+
+    /**
+     * Keep the original local alias when importing a renamed global constant.
+     * NameResolver then sees the new import and leaves uses of its alias alone.
+     */
+    public function enterNode(Node $node): null
+    {
+        if ($node instanceof Use_ && $node->type === Use_::TYPE_CONSTANT) {
+            foreach ($node->uses as $use) {
+                $replacement = $this->constantMap[$use->name->toString()] ?? null;
+                if ($replacement !== null) {
+                    $use->alias = $use->getAlias();
+                    $use->name = new Name($replacement);
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -103,10 +126,6 @@ class NameVisitor extends NodeVisitorAbstract
      */
     protected function processConstFetch(ConstFetch $node): ?ConstFetch
     {
-        if (empty($this->constantMap)) {
-            return null;
-        }
-
         $nameStr = $node->name->toString();
 
         // Only process simple names (no namespace separator after stripping leading \)
@@ -114,13 +133,14 @@ class NameVisitor extends NodeVisitorAbstract
             return null;
         }
 
-        if (!isset($this->constantMap[$nameStr])) {
+        if (!isset($this->constantMap[$nameStr]) || $this->psrConstants?->isLocalConstant($node->name)) {
             return null;
         }
 
         $prefixedName = $this->constantMap[$nameStr];
 
-        if ($node->name->isFullyQualified()) {
+        // A prefixed global can itself have the same name as a local import.
+        if ($node->name->isFullyQualified() || $node->name->hasAttribute('namespacedName')) {
             $node->name = new Name\FullyQualified($prefixedName);
             return $node;
         }
@@ -137,13 +157,7 @@ class NameVisitor extends NodeVisitorAbstract
      */
     protected function processFuncCall(FuncCall $node): ?FuncCall
     {
-        $modified = false;
-
-        // Check for existence check string arguments first
-        $existenceResult = $this->processExistenceCheck($node);
-        if ($existenceResult !== null) {
-            $modified = true;
-        }
+        $modified = $this->processExistenceCheck($node) !== null;
 
         // Check if the function name itself is in our function map
         if ($node->name instanceof Name) {
@@ -176,9 +190,9 @@ class NameVisitor extends NodeVisitorAbstract
             return null;
         }
 
-        $allParsed = $this->parseAllExistenceChecks($node);
+        $functionName = $this->psrConstants?->resolveFunction($node->name) ?? $node->name->toLowerString();
+        $allParsed = $this->parseAllExistenceChecks($node, $functionName);
         $modified = false;
-        $functionName = strtolower($node->name->toString());
 
         foreach ($allParsed as $parsed) {
             $replacement = $this->getExistenceCheckReplacement(
@@ -249,16 +263,14 @@ class NameVisitor extends NodeVisitorAbstract
      */
     protected function getExistenceCheckReplacement(string $functionName, string $value, string $suffix): ?string
     {
-        if ($this->isSuffixBasedClassContext($functionName, $suffix)) {
-            return $this->classMapLower[strtolower($value)] ?? null;
-        }
-
         if ($this->shouldUseClassMapForExistenceCheck($functionName, $suffix)) {
             return $this->classMapLower[strtolower($value)] ?? null;
         }
 
         if ($this->shouldUseConstantMapForExistenceCheck($functionName)) {
-            return $this->constantMap[$value] ?? null;
+            // defined() and constant() also accept a leading global separator.
+            $constant = $functionName === 'define' ? $value : ltrim($value, '\\');
+            return $this->constantMap[$constant] ?? null;
         }
 
         if ($this->shouldUseFunctionMapForExistenceCheck($functionName, $suffix)) {
@@ -286,7 +298,7 @@ class NameVisitor extends NodeVisitorAbstract
     protected function shouldUseClassMapForExistenceCheck(string $functionName, string $suffix): bool
     {
         if ($this->isSuffixBasedClassContext($functionName, $suffix)) {
-            return false;
+            return true;
         }
 
         return in_array(

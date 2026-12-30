@@ -3,11 +3,10 @@
 namespace CoenJacobs\Mozart\Replace\GlobalScope;
 
 use CoenJacobs\Mozart\PhpSymbols\BuiltInSymbolsInterface;
+use CoenJacobs\Mozart\Replace\Support\DefineNameTrait;
 use PhpParser\Node;
-use PhpParser\Node\Arg;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Name;
-use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\Const_;
 use PhpParser\Node\Stmt\Enum_;
@@ -29,6 +28,8 @@ use PhpParser\NodeVisitorAbstract;
  */
 class DeclarationVisitor extends NodeVisitorAbstract
 {
+    use DefineNameTrait;
+
     protected string $prefix;
 
     protected string $constantPrefix;
@@ -219,17 +220,12 @@ class DeclarationVisitor extends NodeVisitorAbstract
             return null;
         }
 
-        if (count($node->args) < 2 || !$node->args[0] instanceof Arg) {
+        $literal = $this->literalDefineName($node);
+        if ($literal === null) {
             return null;
         }
 
-        $firstArg = $node->args[0]->value;
-
-        if (!$firstArg instanceof String_) {
-            return null;
-        }
-
-        $originalName = $firstArg->value;
+        $originalName = $literal->value;
 
         // Skip namespaced constants — they already have collision avoidance
         if (str_contains($originalName, '\\')) {
@@ -242,7 +238,7 @@ class DeclarationVisitor extends NodeVisitorAbstract
 
         $newName = $this->constantPrefix . $originalName;
         $this->replacedConstants[$originalName] = $newName;
-        $firstArg->value = $newName;
+        $literal->value = $newName;
         return $node;
     }
 
