@@ -57,9 +57,10 @@ The Dockerfile uses multi-stage builds. Each stage serves a different purpose:
 | Stage | Base | Purpose |
 |---|---|---|
 | `base` | `php:${PHP_VERSION}-cli-alpine` | Bare PHP CLI image, shared by all stages |
-| `builder` | `base` | Adds git, Composer, installs all dependencies. Used for CI testing. |
+| `source` | `base` | Adds git, Composer and the Mozart source files |
+| `builder` | `source` | Installs all dependencies for CI testing |
 | `develop` | `builder` | Adds Xdebug for local development and debugging |
-| `packager` | `builder` | Reinstalls dependencies with `--no-dev` for production |
+| `packager` | `source` | Installs production dependencies with `--no-dev` so 32-bit ARM builds skip PDepend, which requires 64-bit PHP |
 | `application` | `base` | Final production image. Copies only built artifacts from `packager`. |
 
 The `PHP_VERSION` build arg defaults to `8.5` and is overridden by CI to test against multiple PHP versions (8.1 through 8.5).
