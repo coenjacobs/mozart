@@ -134,6 +134,8 @@ The `Mover` class handles all file operations: preparing target directories, cop
 - **Package-level**: Each package directory name is tracked. A package is only moved once even if it appears in multiple dependency chains.
 - **File-level**: After a successful copy, Mozart records the project-relative destination under the source's real path. Later autoloaders skip that source, preserving the first destination (issues #89 and #426).
 
+A successful copy can still be overwritten before the Files autoloader runs (issue #428). `DeclaredFileGuard` indexes declared sources before movement and compares destinations using Flysystem's path normalization. If two different sources target the same path and either is declared, Mozart stops before the second copy. When generation is enabled, declared files also cannot occupy `dep_directory/autoload.php` or the `composer/` tree that the generator removes and rebuilds.
+
 `Mover::getDeclaredFileTargets()` maps each package's normalized `autoload.files` entries to those destinations in both cleanup modes. For example, PHP-DI's PSR-4 mapping places `src/functions.php` at `DI/functions.php` under `dep_directory`. Recomputing the path with the Files autoloader would add an extra `src/`. The generated loader still uses `getFilesAutoloaderTargets()`, which only includes files copied by the Files autoloader.
 
 ### Vendor cleanup
