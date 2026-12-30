@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace CoenJacobs\Mozart\Tests\Unit\Autoload;
 
-use CoenJacobs\Mozart\Autoload\AutoloaderFileWriter;
 use CoenJacobs\Mozart\Autoload\AutoloaderGenerator;
 use CoenJacobs\Mozart\Autoload\PathHelper;
 use CoenJacobs\Mozart\Config\ConfigLoader;
 use CoenJacobs\Mozart\Config\Mozart;
 use CoenJacobs\Mozart\Exceptions\FileOperationException;
-use CoenJacobs\Mozart\FilesHandler;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
@@ -375,50 +373,6 @@ class AutoloaderGeneratorTest extends TestCase
     }
 
     #[Test]
-    public function it_computes_relative_paths_correctly(): void
-    {
-        $filesHandler = new FilesHandler($this->config);
-        $writer = new AutoloaderFileWriter($filesHandler, $this->config->getDepDirectory(), 'testhash');
-
-        $this->assertEquals(
-            '../file.php',
-            $writer->computeRelativePath('src/dependencies/composer', 'src/dependencies/file.php')
-        );
-
-        $this->assertEquals(
-            '../../../classes/pkg/File.php',
-            $writer->computeRelativePath('src/dependencies/composer', 'classes/pkg/File.php')
-        );
-    }
-
-    #[Test]
-    public function it_generates_a_windows_safe_base_dir_expression(): void
-    {
-        $writer = new TestAutoloaderFileWriter(
-            new FilesHandler($this->config),
-            'src\\dependencies\\',
-            'testhash'
-        );
-
-        $this->assertSame('dirname($vendorDir, 2)', $writer->buildBaseDirExprForTest());
-    }
-
-    #[Test]
-    public function it_formats_external_paths_with_normalized_base_dir_expressions(): void
-    {
-        $writer = new TestAutoloaderFileWriter(
-            new FilesHandler($this->config),
-            'src\\dependencies\\',
-            'testhash'
-        );
-
-        $this->assertSame(
-            '$baseDir . \'/classes/pkg/File.php\'',
-            $writer->formatPathExprForTest('composer', 'classes\\pkg\\File.php')
-        );
-    }
-
-    #[Test]
     public function it_loads_files_from_two_generated_autoloaders_in_the_same_process(): void
     {
         $pluginADir = $this->testsWorkingDir . '/plugin-a';
@@ -633,24 +587,5 @@ class TestAutoloaderGenerator extends AutoloaderGenerator
         }
 
         return parent::createClassmapForDirectory($directory);
-    }
-}
-
-class TestAutoloaderFileWriter extends AutoloaderFileWriter
-{
-    /**
-     * Expose the generated base-dir expression for unit tests.
-     */
-    public function buildBaseDirExprForTest(): string
-    {
-        return $this->buildBaseDirExpr();
-    }
-
-    /**
-     * Expose path expression formatting for unit tests.
-     */
-    public function formatPathExprForTest(string $fromDir, string $toPath): string
-    {
-        return $this->formatPathExpr($fromDir, $toPath);
     }
 }

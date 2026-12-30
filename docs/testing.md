@@ -158,7 +158,7 @@ Several GitHub issues have dedicated regression tests to prevent recurrence:
 | #241 | `Unit/Config/ClassmapTest` + `Integration/ClassmapDirectory` | Classmap directories copying files into a nested `vendor/` where prefixing skips them |
 | #355 | `Unit/Composer/InstalledPackageDependencyGraphTest` + `Integration/SharedDependencyPreservation` | Shared processed dependencies being deleted from `vendor/` even though non-processed installed packages still require them |
 | #324 | `Unit/Autoload/AutoloaderGeneratorTest` | `autoload.files` identifier collisions across plugins and platform-specific hash churn |
-| #327 | `Unit/Autoload/AutoloaderGeneratorTest` | Incorrect generated `$baseDir` depth when `dep_directory` uses Windows separators |
+| #327 | `Unit/Autoload/AutoloaderFileWriterTest` | Incorrect generated `$baseDir` depth when `dep_directory` uses Windows separators |
 | #341 | `Unit/Autoload/AutoloaderGeneratorTest` | Absolute classmap paths when scanned file paths do not exactly match the configured working directory |
 | #325 | `Unit/Replace/ParentReplacerTest` | Parent files-autoloader entries with namespaced constants/functions not propagated |
 | #429 | `Integration/OverlappingAutoloadFiles` | Double prefixes, unprefixed helpers shared between bundles, and mismatched guards in relative bootstrap includes when PSR or classmap paths overlap `autoload.files` |
