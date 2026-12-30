@@ -29,12 +29,19 @@ class ParentReplacer
 
     protected ParentFilesAutoloaderNamespacePropagator $namespacePropagator;
 
+    /** @var array<string, true> Destinations already updated with the complete global rename maps. */
+    private array $updatedReferences = [];
+
     public function __construct(Mozart $config, Replacer $replacer)
     {
         $this->config = $config;
         $this->files = new FilesHandler($config);
         $this->replacer = $replacer;
-        $this->namespacePropagator = new ParentFilesAutoloaderNamespacePropagator($config, $this->files);
+        $this->namespacePropagator = new ParentFilesAutoloaderNamespacePropagator(
+            $config,
+            $this->files,
+            $replacer->fileTargets
+        );
     }
 
     /**
@@ -43,6 +50,7 @@ class ParentReplacer
     public function setReplacedClasses(array $replacedClasses): void
     {
         $this->replacedClasses = $replacedClasses;
+        $this->updatedReferences = [];
     }
 
     /**
@@ -51,6 +59,7 @@ class ParentReplacer
     public function setReplacedConstants(array $replacedConstants): void
     {
         $this->replacedConstants = $replacedConstants;
+        $this->updatedReferences = [];
     }
 
     /**
@@ -59,6 +68,7 @@ class ParentReplacer
     public function setReplacedFunctions(array $replacedFunctions): void
     {
         $this->replacedFunctions = $replacedFunctions;
+        $this->updatedReferences = [];
     }
 
     /**
@@ -71,10 +81,6 @@ class ParentReplacer
      */
     public function replaceParentClassesInDirectory(string $directory): void
     {
-        if (! $this->hasGlobalSymbolReplacements()) {
-            return;
-        }
-
         $this->replaceParentClassesWithReplacerInDirectory($directory, $this->createNameReplacer());
     }
 
@@ -85,7 +91,7 @@ class ParentReplacer
     {
         $directory = trim($directory, '/');
 
-        if (!is_dir($directory)) {
+        if (!$this->hasGlobalSymbolReplacements() || !is_dir($directory)) {
             return;
         }
 
@@ -111,14 +117,25 @@ class ParentReplacer
             return;
         }
 
+        $this->replacePackageReferences($package, $parent, $package->getAutoloaders());
+    }
+
+    /**
+     * @param Autoloader[] $directoryAutoloaders
+     */
+    private function replacePackageReferences(Package $package, Package $parent, array $directoryAutoloaders): void
+    {
+        $replacer = $this->createNameReplacer();
         foreach ($parent->getAutoloaders() as $parentAutoloader) {
             if ($parentAutoloader instanceof Files) {
-                $this->replaceParentFilesPackage($package, $parentAutoloader);
+                $this->replaceParentFilesPackage($package, $parentAutoloader, $replacer);
                 continue;
             }
 
             $directory = $this->getParentAutoloaderDirectory($parent, $parentAutoloader);
-            $this->replaceParentDirectoryPackage($package, $directory);
+            foreach ($directoryAutoloaders as $autoloader) {
+                $this->replaceChildAutoloaderInDirectory($autoloader, $directory, $replacer);
+            }
         }
     }
 
@@ -127,17 +144,11 @@ class ParentReplacer
      */
     private function replaceParentClassesInFile(string $targetFile, NameReplacer $replacer): void
     {
-        if (! $this->hasGlobalSymbolReplacements()) {
+        $targetFile = $this->toRelativePath($targetFile);
+        $destination = realpath($this->config->getWorkingDir() . $targetFile);
+        if ($destination === false || isset($this->updatedReferences[$destination])) {
             return;
         }
-
-        $fullPath = $this->getFullPath($targetFile);
-
-        if (!is_file($fullPath)) {
-            return;
-        }
-
-        $targetFile = str_replace($this->config->getWorkingDir(), '', $fullPath);
 
         try {
             $contents = $this->files->readFile($targetFile);
@@ -147,6 +158,7 @@ class ParentReplacer
         }
 
         $modifiedContents = $replacer->replace($contents);
+        $this->updatedReferences[$destination] = true;
 
         if ($modifiedContents !== $contents) {
             $this->files->writeFile($targetFile, $modifiedContents);
@@ -156,43 +168,20 @@ class ParentReplacer
     /**
      * Replace parent files-autoloader targets using the same resolved paths as the mover.
      */
-    private function replaceParentFilesPackage(Package $package, Files $parentAutoloader): void
+    private function replaceParentFilesPackage(Package $package, Files $parentAutoloader, NameReplacer $replacer): void
     {
-        $files = $parentAutoloader->getFiles($this->files);
-        $replacer = $this->createNameReplacer();
+        $files = array_keys($this->replacer->fileTargets->forAutoloader($parentAutoloader));
 
-        foreach ($package->getAutoloaders() as $autoloader) {
-            foreach ($files as $file) {
-                $targetFile = $parentAutoloader->getTargetFilePath($file);
-                $fullPath = $this->config->getWorkingDir() . $targetFile;
-
-                if (!str_ends_with($fullPath, '.php')) {
-                    continue;
-                }
-
+        foreach ($files as $targetFile) {
+            foreach ($package->getAutoloaders() as $autoloader) {
                 if ($autoloader instanceof NamespaceAutoloader) {
-                    $this->replacer->replaceInFile($fullPath, $autoloader);
-                    continue;
+                    $this->replacer->replaceInFile($targetFile, $autoloader);
+                } elseif ($autoloader instanceof Files) {
+                    $this->namespacePropagator->replaceInFile($targetFile, $autoloader);
                 }
-
-                if ($autoloader instanceof Files) {
-                    $this->namespacePropagator->replaceInFile($fullPath, $autoloader);
-                }
-
-                $this->replaceParentClassesInFile($fullPath, $replacer);
             }
-        }
-    }
 
-    /**
-     * Replace all child autoloaders against a parent directory target.
-     */
-    private function replaceParentDirectoryPackage(Package $package, string $directory): void
-    {
-        $replacer = $this->createNameReplacer();
-
-        foreach ($package->getAutoloaders() as $autoloader) {
-            $this->replaceChildAutoloaderInDirectory($autoloader, $directory, $replacer);
+            $this->replaceParentClassesInFile($targetFile, $replacer);
         }
     }
 
@@ -255,18 +244,6 @@ class ParentReplacer
         return !empty($this->replacedClasses)
             || !empty($this->replacedConstants)
             || !empty($this->replacedFunctions);
-    }
-
-    /**
-     * Normalize a path to an absolute path under the configured working directory.
-     */
-    private function getFullPath(string $path): string
-    {
-        if (str_starts_with($path, $this->config->getWorkingDir())) {
-            return $path;
-        }
-
-        return $this->config->getWorkingDir() . ltrim($path, DIRECTORY_SEPARATOR);
     }
 
     /**
@@ -333,6 +310,13 @@ class ParentReplacer
 
             if ($this->config->isExcludedPackage($package)) {
                 continue;
+            }
+
+            // Helpers can call each other and be called from the package's own directories.
+            foreach ($package->getAutoloaders() as $autoloader) {
+                if ($autoloader instanceof Files && $this->replacer->fileTargets->forAutoloader($autoloader)) {
+                    $this->replacePackageReferences($package, $package, [$autoloader]);
+                }
             }
 
             // Seed with the package itself so a cycle doesn't list it as its own dependency.
