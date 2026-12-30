@@ -21,8 +21,11 @@ class Mover
     /** @var array<string, Package> Moved packages keyed by name. */
     protected array $movedPackages = [];
 
-    /** @var array<string, true> Real paths of successfully copied files. */
+    /** @var array<string, string> Project-relative destinations keyed by source real path. */
     protected array $movedFiles = [];
+
+    /** @var array<string, array<string, string>> Copied declarations by package and normalized source path. */
+    private array $declaredFileTargets = [];
 
     /** @var array<string, string[]> Eager-load targets grouped by package name. */
     protected array $fileTargets = [];
@@ -147,15 +150,15 @@ class Mover
                 $this->moveFile($autoloader, $foundFile);
             }
 
-            if ($autoloader instanceof Files && $this->config->getDeleteVendorDirectories()) {
-                $this->verifyDeclaredFiles($autoloader);
+            if ($autoloader instanceof Files) {
+                $this->resolveDeclaredFiles($autoloader);
             }
         }
 
         $this->movedPackages[$package->getName()] = $package;
     }
 
-    private function verifyDeclaredFiles(Files $autoloader): void
+    private function resolveDeclaredFiles(Files $autoloader): void
     {
         $package = $autoloader->getPackage();
         $sourceDir = $this->config->getWorkingDir() . 'vendor/' . $package->getDirectoryName() . '/';
@@ -163,7 +166,12 @@ class Mover
         // Files runs last, so PSR and classmap copies count towards the same declarations.
         foreach ($autoloader->getDeclaredFiles() as $file) {
             $path = realpath($sourceDir . $file);
-            if ($path === false || !isset($this->movedFiles[$path])) {
+            if ($path !== false && isset($this->movedFiles[$path])) {
+                $this->declaredFileTargets[$package->getName()][$file] = $this->movedFiles[$path];
+                continue;
+            }
+
+            if ($this->config->getDeleteVendorDirectories()) {
                 throw new FileOperationException(
                     "Skipped vendor cleanup because Mozart did not copy autoload.files entry "
                     . "'{$file}' from package '{$package->getName()}'."
@@ -188,18 +196,17 @@ class Mover
     private function moveFile(Autoloader $autoloader, SplFileInfo $file): void
     {
         $path = $file->getRealPath();
-        if (isset($this->movedFiles[$path])) {
+        if ($path === false || isset($this->movedFiles[$path])) {
             return;
         }
 
         $targetFile = $autoloader->getTargetFilePath($file);
         $this->copyFile($file, $targetFile);
+        $this->movedFiles[$path] = $targetFile;
 
         if ($autoloader instanceof Files) {
             $this->fileTargets[$autoloader->getPackage()->getName()][] = $targetFile;
         }
-
-        $this->movedFiles[$path] = true;
     }
 
     private function copyFile(SplFileInfo $file, string $targetFile): void
@@ -208,6 +215,16 @@ class Mover
             str_replace($this->config->getWorkingDir(), '', $file->getPathname()),
             $targetFile
         );
+    }
+
+    /**
+     * Get copied autoload.files destinations, including files moved by PSR and classmap autoloaders.
+     *
+     * @return array<string, array<string, string>> Project-relative paths keyed by package and normalized declaration.
+     */
+    public function getDeclaredFileTargets(): array
+    {
+        return $this->declaredFileTargets;
     }
 
     /**
