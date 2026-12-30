@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 namespace CoenJacobs\Mozart\Tests\Unit;
 
+use CoenJacobs\Mozart\Composer\Autoload\Autoloader;
 use CoenJacobs\Mozart\Config\ConfigLoader;
 use CoenJacobs\Mozart\Config\Mozart;
 use CoenJacobs\Mozart\Config\Package;
+use CoenJacobs\Mozart\Exceptions\FileOperationException;
 use CoenJacobs\Mozart\Mover;
 use CoenJacobs\Mozart\PackageFactory;
 use CoenJacobs\Mozart\PackageFinder;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use stdClass;
+use Symfony\Component\Finder\SplFileInfo;
 
 class MoverTest extends TestCase
 {
@@ -176,6 +180,165 @@ class MoverTest extends TestCase
 
         $this->assertDirectoryDoesNotExist($this->testsWorkingDir . $this->config->getDepDirectory() . 'Pimple');
         $this->assertDirectoryDoesNotExist($this->testsWorkingDir . $this->config->getDepDirectory() . 'ezyang');
+    }
+
+    private function installPackage(string $name, array $autoload, array $files): void
+    {
+        $dir = $this->testsWorkingDir . '/vendor/' . $name;
+        mkdir($dir, 0777, true);
+        file_put_contents($dir . '/composer.json', json_encode(['name' => $name, 'autoload' => $autoload]));
+        foreach ($files as $path => $contents) {
+            $file = $dir . '/' . $path;
+            if (!is_dir(dirname($file))) {
+                mkdir(dirname($file), 0777, true);
+            }
+            file_put_contents($file, $contents);
+        }
+    }
+
+    private function loadPackages(array $names): array
+    {
+        $finder = new PackageFinder();
+        $finder->setConfig($this->config);
+        return $finder->getPackagesBySlugs($names);
+    }
+
+    private function targetPath(string $path): string
+    {
+        return str_replace('/', DIRECTORY_SEPARATOR, $path);
+    }
+
+    #[Test]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function it_resolves_declarations_to_the_first_copy_without_changing_eager_loads(bool $cleanup): void
+    {
+        $this->config->setDeleteVendorDirectories($cleanup);
+        $this->installPackage('example/app', ['files' => ['start.php']], ['start.php' => '<?php']);
+        $this->installPackage('example/lib', [
+            'psr-4' => ['DI\\' => 'src/', 'Second\\' => 'src/'],
+            'psr-0' => ['Legacy' => 'legacy/'],
+            'classmap' => ['src/', 'classes/'],
+            'files' => [
+                './src\\functions.php', 'setup.php', 'legacy/Legacy/init.php',
+                'classes/sub/helpers.php', 'lib/functions.php', 'setup.php',
+            ],
+        ], [
+            'src/functions.php' => '<?php namespace DI;',
+            'src/Other.php' => '<?php namespace DI;',
+            'legacy/Legacy/init.php' => '<?php',
+            'classes/sub/helpers.php' => '<?php',
+            'lib/functions.php' => '<?php namespace Extra;',
+            'setup.php' => '<?php',
+        ]);
+        [$app, $lib] = $this->loadPackages(['example/app', 'example/lib']);
+        $app->registerDependency($lib);
+        $mover = new Mover($this->config);
+        $mover->movePackages([$app, $lib, $lib]);
+
+        $dep = $this->config->getDepDirectory();
+        $classes = $this->config->getClassmapDirectory();
+        $targets = [
+            'src/functions.php' => $this->targetPath($dep . 'DI/functions.php'),
+            'setup.php' => $this->targetPath($classes . 'example/lib/setup.php'),
+            'legacy/Legacy/init.php' => $this->targetPath($dep . 'Legacy/init.php'),
+            'classes/sub/helpers.php' => $this->targetPath($classes . 'example/lib/sub/helpers.php'),
+            'lib/functions.php' => $this->targetPath($dep . 'Extra/lib/functions.php'),
+        ];
+        $start = $this->targetPath($classes . 'example/app/start.php');
+        $this->assertSame([
+            'example/app' => ['start.php' => $start],
+            'example/lib' => $targets,
+        ], $mover->getDeclaredFileTargets());
+        $this->assertSame([
+            $targets['setup.php'], $targets['lib/functions.php'], $start,
+        ], $mover->getFilesAutoloaderTargets());
+
+        $root = $this->config->getWorkingDir();
+        foreach ($targets as $source => $target) {
+            $this->assertFileEquals($root . 'vendor/example/lib/' . $source, $root . $target);
+        }
+        $this->assertFileDoesNotExist($root . $dep . 'Second/functions.php');
+        $this->assertFileDoesNotExist($root . $classes . 'example/lib/functions.php');
+        $this->assertFileDoesNotExist($root . $dep . 'DI/src/functions.php');
+    }
+
+    #[Test]
+    public function it_resolves_only_effective_declarations_of_included_packages(): void
+    {
+        $this->installPackage('example/lib', ['files' => ['original.php']], [
+            'original.php' => '<?php',
+            'src/init.php' => '<?php namespace Lib;',
+        ]);
+        $this->installPackage('example/excluded', ['files' => ['skip.php']], ['skip.php' => '<?php']);
+        $this->config->setExcludedPackages(['example/excluded']);
+        $this->config->setOverrideAutoload((object) [
+            'example/lib' => (object) ['psr-4' => ['Lib\\' => 'src/'], 'files' => ['src/init.php']],
+        ]);
+        $mover = new Mover($this->config);
+        $mover->movePackages($this->loadPackages(['example/lib', 'example/excluded']));
+
+        $this->assertSame([
+            'example/lib' => ['src/init.php' => $this->targetPath($this->config->getDepDirectory() . 'Lib/init.php')],
+        ], $mover->getDeclaredFileTargets());
+        $this->assertSame([], $mover->getFilesAutoloaderTargets());
+    }
+
+    #[Test]
+    public function it_omits_uncopied_declarations_when_cleanup_is_disabled(): void
+    {
+        $this->config->setDeleteVendorDirectories(false);
+        $this->installPackage('example/lib', ['files' => ['missing.php', 'init.php']], ['init.php' => '<?php']);
+        $mover = new Mover($this->config);
+        $mover->movePackages($this->loadPackages(['example/lib']));
+
+        $target = $this->targetPath($this->config->getClassmapDirectory() . 'example/lib/init.php');
+        $this->assertSame(['example/lib' => ['init.php' => $target]], $mover->getDeclaredFileTargets());
+        $this->assertSame([$target], $mover->getFilesAutoloaderTargets());
+    }
+
+    #[Test]
+    public function it_skips_files_that_disappear_after_discovery(): void
+    {
+        $file = new SplFileInfo($this->testsWorkingDir . '/missing.php', '', 'missing.php');
+        $loader = $this->createMock(Autoloader::class);
+        $loader->method('getFiles')->willReturn([$file]);
+        $loader->expects($this->never())->method('getTargetFilePath');
+        $package = $this->createStub(Package::class);
+        $package->method('getName')->willReturn('example/lib');
+        $package->method('getAutoloaders')->willReturn([$loader]);
+        $mover = new Mover($this->config);
+        $mover->movePackages([$package]);
+
+        $this->assertSame([], $mover->getDeclaredFileTargets());
+        $this->assertSame([], $mover->getFilesAutoloaderTargets());
+    }
+
+    #[Test]
+    public function it_records_a_failed_copy_only_after_a_successful_retry(): void
+    {
+        $this->installPackage('example/lib', ['files' => ['init.php']], ['init.php' => '<?php']);
+        $packages = $this->loadPackages(['example/lib']);
+        $mover = new Mover($this->config);
+        $classes = $this->config->getClassmapDirectory();
+        $blocker = $this->config->getWorkingDir() . $classes . 'example';
+        mkdir(dirname($blocker));
+        file_put_contents($blocker, 'blocks directory creation');
+        try {
+            $mover->movePackages($packages);
+            $this->fail('Expected the copy to fail.');
+        } catch (FileOperationException $exception) {
+            $this->assertStringContainsString('Failed to copy file', $exception->getMessage());
+        }
+        $this->assertSame([], $mover->getDeclaredFileTargets());
+        $this->assertSame([], $mover->getFilesAutoloaderTargets());
+
+        unlink($blocker);
+        $mover->movePackages($packages);
+        $target = $this->targetPath($classes . 'example/lib/init.php');
+        $this->assertFileExists($this->config->getWorkingDir() . $target);
+        $this->assertSame(['example/lib' => ['init.php' => $target]], $mover->getDeclaredFileTargets());
+        $this->assertSame([$target], $mover->getFilesAutoloaderTargets());
     }
 
     public function tearDown(): void
