@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace CoenJacobs\Mozart\Tests\Unit\Replace\GlobalScope;
 
 use CoenJacobs\Mozart\Replace\GlobalScope\NameVisitor;
+use CoenJacobs\Mozart\Replace\Support\AstUtils;
 use CoenJacobs\Mozart\Tests\Support\AstProcessingTestTrait;
+use PhpParser\Node\Name;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -755,6 +757,28 @@ class NameVisitorTest extends TestCase
     ): string {
         $visitor = new NameVisitor($classMap, $constantMap, $functionMap);
         return $this->processCodeWithVisitor($code, $visitor);
+    }
+
+    #[Test]
+    public function it_preserves_fully_qualified_function_and_constant_references(): void
+    {
+        $astUtils = new AstUtils();
+        $ast = $astUtils->parseCode($this->wrapCode('\my_func(\MY_CONST);'));
+        $this->assertNotNull($ast);
+
+        $visitor = new NameVisitor(
+            [],
+            ['MY_CONST' => 'MOZART_MY_CONST'],
+            ['my_func' => 'mozart_my_func']
+        );
+        $modifiedAst = $astUtils->createTraverser($visitor)->traverse($ast);
+        $call = $modifiedAst[0]->expr;
+
+        $this->assertInstanceOf(Name\FullyQualified::class, $call->name);
+        $this->assertInstanceOf(Name\FullyQualified::class, $call->args[0]->value->name);
+
+        $result = $this->extractCode($astUtils->printCode($modifiedAst));
+        $this->assertSame('\mozart_my_func(\MOZART_MY_CONST);', $result);
     }
 
     #[Test]
